@@ -10,6 +10,7 @@ import { getMyMonitoringStatus } from '@/services/api/monitoringService';
 import { DriverProfilePanel } from '@/components/drivers/DriverProfilePanel';
 import { DriverCameraPanel } from '@/components/drivers/DriverCameraPanel';
 import { DriverLocationControl } from '@/components/drivers/DriverLocationControl';
+import { NavigationPanel } from '@/components/navigation/NavigationPanel';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Table, type TableColumn } from '@/components/ui/Table';
@@ -142,6 +143,7 @@ export default function DriverDashboardPage() {
           <DriverProfilePanel driver={driver} vehicle={vehicle ?? undefined} />
           <DriverLocationControl activeTrip={activeTrip} vehicleId={vehicle?.id} location={position}
             onLocation={setLiveLocation} onTripChanged={() => { refreshTrips(); refreshLocation(); }} />
+          <NavigationPanel trip={activeTrip} location={position} vehicle={vehicle ?? undefined} monitoring={monitoring} driverMode />
           <Card>
             <CardHeader title="Assigned vehicle GPS" action={<MapPin size={16} className="text-brand-blue" />} />
             {position ? <div className="grid grid-cols-2 gap-4 text-sm">

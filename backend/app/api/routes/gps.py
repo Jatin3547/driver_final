@@ -2,6 +2,9 @@ import hashlib
 import math
 import secrets
 import time
+import json
+import urllib.parse
+import urllib.request
 from typing import Literal
 from datetime import datetime, timedelta, timezone
 
@@ -10,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_driver, get_db, require_fleet_admin
+from app.api.deps import get_current_driver, get_current_user, get_db, require_fleet_admin
 from app.core.config import settings
 from app.gps.simulator import record_position
 from app.models import Driver, GPSLocation, Trip, User, Vehicle
@@ -384,6 +387,39 @@ def gps_all_vehicles(db: Session = Depends(get_db), _admin: User = Depends(requi
             assigned_driver = vehicle.assigned_driver.code if vehicle.assigned_driver else None
             result.append(gps_to_dict(loc, vehicle.code, assigned_driver if loc.source == "live" else None))
     return result
+
+
+@router.get("/traffic-route")
+def traffic_route(
+    originLat: float = Query(..., ge=-90, le=90), originLng: float = Query(..., ge=-180, le=180),
+    destinationLat: float = Query(..., ge=-90, le=90), destinationLng: float = Query(..., ge=-180, le=180),
+    _user: User = Depends(get_current_user),
+):
+    """Server-side TomTom traffic-aware route proxy.
+
+    The key never reaches the browser. With no configured key, callers receive
+    an explicit unavailable response and continue using the public OSRM route.
+    """
+    if not settings.tomtom_api_key.strip():
+        return {"available": False, "message": "Traffic information unavailable"}
+    coords = f"{originLat},{originLng}:{destinationLat},{destinationLng}"
+    query = urllib.parse.urlencode({"traffic": "true", "travelMode": "car", "key": settings.tomtom_api_key.strip()})
+    url = f"https://api.tomtom.com/routing/1/calculateRoute/{coords}/json?{query}"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        route = (payload.get("routes") or [{}])[0]
+        summary = route.get("summary") or {}
+        return {
+            "available": True,
+            "delaySeconds": summary.get("trafficDelayInSeconds"),
+            "trafficLengthMeters": summary.get("trafficLengthInMeters"),
+            "travelTimeSeconds": summary.get("travelTimeInSeconds"),
+            "noTrafficTravelTimeSeconds": summary.get("noTrafficTravelTimeInSeconds"),
+            "provider": "tomtom",
+        }
+    except Exception:
+        return {"available": False, "message": "Traffic information unavailable"}
 
 
 @router.get("/vehicles/{vehicle_code}")

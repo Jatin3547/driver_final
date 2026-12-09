@@ -6,6 +6,7 @@ import { getVehicles } from '@/services/api/vehicleService';
 import { getDrivers } from '@/services/api/driverService';
 import { useFleetSocketEvent } from '@/hooks/useFleetSocketEvent';
 import { FleetMap } from '@/components/map/FleetMap';
+import { NavigationPanel } from '@/components/navigation/NavigationPanel';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { LoadingState, ErrorState } from '@/components/ui/States';
@@ -119,6 +120,7 @@ export default function GpsTrackingPage() {
   if (!initial && status === 'error') return <ErrorState message={error ?? 'Could not load locations'} onRetry={refetch} />;
 
   return <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+    {selectedTrip && <div className="xl:col-span-3"><NavigationPanel trip={selectedTrip} location={selectedPoint} vehicle={vehicleById.get(selectedTrip.vehicleId)} driverMode={false} /></div>}
     <Card padded={false} className="p-2 xl:col-span-2">
       <div className="p-3"><CardHeader title="Fleet map" /></div>
       <FleetMap locations={points} vehicles={vehicles ?? []} drivers={drivers ?? []} height="560px"
