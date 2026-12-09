@@ -219,3 +219,12 @@ phone's HTTP stream directly. Manager monitoring is view-only and silent, and
 incidents persist their camera source. The paired Android GPS service polls a
 grant-scoped alert endpoint for fresh driver warnings; GPS and camera ownership
 remain independent.
+## Mobile GPS payload contract
+
+The native Android tracker posts to `/api/gps/mobile/location` using the
+strict request fields `latitude`, `longitude`, `accuracy`, `speed`, `heading`,
+and timezone-aware `timestamp`. The API response uses different display names
+(`lat`, `lng`, `accuracyM`, and `speedKmh`); those response aliases must not be
+sent back to the request endpoint. The tracker runs from the foreground
+location service and its trip-scoped grant remains independent of the driver
+website session.

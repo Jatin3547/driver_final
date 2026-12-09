@@ -252,3 +252,17 @@ Android polls a grant-scoped alert endpoint for driver-only warnings. Backend
 tests passed 133 tests with one skip, frontend lint exited successfully with
 existing warnings, and the production build passed. Physical DroidCam, Android
 audio, and browser visual smoke testing remain deployment checks.
+## Mobile GPS and DroidCam evidence audit (December 2026)
+
+The confirmed mobile GPS defect was a request/response field mismatch in the
+Android service: it sent `lat`/`lng`/`accuracyM`/`speedKmh`, while the strict
+backend schema accepts `latitude`/`longitude`/`accuracy`/`speed`. Android now
+sends the accepted contract and preserves metres-per-second speed units.
+Live status lookup no longer rejects non-seed driver IDs, and incidents use
+the latest live trip GPS coordinates when available.
+
+DroidCam evidence already uses the backend camera's shared rolling frame
+buffer through the common incident recorder; no second camera connection or
+Webcam substitution is introduced. Automated recorder tests pass, but a real
+phone trip is still required to verify the physical DroidCam MP4, playback,
+and post-event timing on the deployed device.

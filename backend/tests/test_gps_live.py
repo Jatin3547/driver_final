@@ -209,6 +209,13 @@ class TestLiveGPSIngestion(unittest.TestCase):
         self.assertEqual(claim.status_code, 200, claim.text)
         self.assertEqual(self.client.post("/gps/mobile/claim", json={"code": code}, headers=self.headers).status_code, 401)
         phone = {"X-GPS-Grant": claim.json()["grant"]}
+        # Mobile companion must use the strict DriverGPSUpdateIn request names;
+        # dashboard response aliases (lat/lng/accuracyM/speedKmh) are rejected.
+        rejected = dict(self._payload())
+        rejected["lat"] = rejected.pop("latitude")
+        rejected["lng"] = rejected.pop("longitude")
+        rejected["accuracyM"] = rejected.pop("accuracy")
+        self.assertEqual(self.client.post("/gps/mobile/location", json=rejected, headers=phone).status_code, 422)
         self.assertEqual(self.client.post("/gps/my-location", json=self._payload(), headers=self.headers).status_code, 409)
         with patch.object(settings, "gps_min_server_interval_seconds", 0), patch.object(settings, "gps_update_interval_seconds", 0):
             first_fix = self._payload(speed=None, heading=None)

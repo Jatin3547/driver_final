@@ -162,9 +162,6 @@ def ai_status(*, camera_allowed: bool = True) -> dict:
     }
 
 
-PRIMARY_LIVE_DRIVER_CODE = "DRV-001"
-
-
 def get_driver_status(driver_code: str, vehicle_code: str | None = None) -> dict:
     """Return browser-session, server-live, demo, or explicit unavailable status."""
     try:
@@ -177,7 +174,9 @@ def get_driver_status(driver_code: str, vehicle_code: str | None = None) -> dict
 
     detector = get_detector()
     source = active_source()
-    if source == "live" and driver_code == PRIMARY_LIVE_DRIVER_CODE and hasattr(detector, "get_monitoring_status"):
+    # The active trip owns the live camera, so status must be keyed by the
+    # authenticated trip driver rather than the seed/demo DRV-001 identity.
+    if source == "live" and hasattr(detector, "get_monitoring_status"):
         return detector.get_monitoring_status(driver_code, vehicle_code)
 
     if source == "simulation":

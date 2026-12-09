@@ -51,8 +51,17 @@ class LocationService : Service() {
     }
     private fun send(location: android.location.Location) { scope.launch {
         try {
-            val json = JSONObject().put("lat", location.latitude).put("lng", location.longitude).put("accuracyM", location.accuracy).put("timestamp", java.time.Instant.ofEpochMilli(location.time).toString())
-            if (location.hasSpeed()) json.put("speedKmh", location.speed * 3.6) else json.put("speedKmh", JSONObject.NULL)
+            // The backend mobile endpoint intentionally uses the same strict
+            // payload as browser GPS: latitude/longitude, accuracy in metres,
+            // and speed in metres/second. Do not send the dashboard output
+            // names (lat/lng/accuracyM/speedKmh) here; those are response-only
+            // fields and are rejected by DriverGPSUpdateIn(extra="forbid").
+            val json = JSONObject()
+                .put("latitude", location.latitude)
+                .put("longitude", location.longitude)
+                .put("accuracy", location.accuracy)
+                .put("timestamp", java.time.Instant.ofEpochMilli(location.time).toString())
+            if (location.hasSpeed()) json.put("speed", location.speed) else json.put("speed", JSONObject.NULL)
             if (location.hasBearing()) json.put("heading", location.bearing) else json.put("heading", JSONObject.NULL)
             client.newCall(Request.Builder().url("$backend/api/gps/mobile/location").header("X-GPS-Grant", grant).post(json.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { if (!it.isSuccessful) stopSelf() }
         } catch (_: Exception) { }

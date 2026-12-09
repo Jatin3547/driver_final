@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.base import DetectionResult
 from app.core.config import settings
-from app.models import Alert, Driver, Incident, SafetyEvent, Trip, Vehicle
+from app.models import Alert, Driver, GPSLocation, Incident, SafetyEvent, Trip, Vehicle
 
 logger = logging.getLogger("fleet.safety_engine")
 
@@ -95,6 +95,17 @@ def process_detection(
         .filter(Trip.driver_id == driver.id, Trip.status == "in-progress")
         .first()
     )
+    live_location = (
+        db.query(GPSLocation)
+        .filter(GPSLocation.trip_id == active_trip.id, GPSLocation.source == "live")
+        .order_by(GPSLocation.timestamp.desc())
+        .first()
+        if active_trip else None
+    )
+    incident_location = (
+        f"{live_location.latitude:.6f}, {live_location.longitude:.6f}"
+        if live_location else f"{vehicle.plate_number} (live GPS not attached to this event)"
+    )
     incident = Incident(
         driver_id=driver.id,
         vehicle_id=vehicle.id,
@@ -103,7 +114,7 @@ def process_detection(
         type=detection.event_type,
         severity=detection.severity,
         status="open",
-        location=f"{vehicle.plate_number} (live GPS not attached to this event)",
+        location=incident_location,
         description=(
             f"{label} detected ({detection.source}) at {round(detection.confidence * 100)}% model confidence."
             if detection.confidence is not None
