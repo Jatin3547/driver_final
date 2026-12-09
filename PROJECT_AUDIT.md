@@ -301,3 +301,16 @@ map fits the selected genuine location and destination when both are available,
 or centers on the destination alone. Vehicle markers continue to update from
 WebSocket snapshots without rebuilding or reloading the page. No route or
 coordinate is fabricated when either endpoint is unavailable.
+## GPS map destination fallback audit (December 2026)
+
+The active DroidCam trip currently has `gps_source=mobile`, but SQLite still
+contains no `receiver=mobile` location and its destination coordinates are
+NULL. The Tailscale HTTPS origin is reachable (the health HEAD request returned
+HTTP 405, proving the host/API is responding; `/api/health` GET returns 200).
+
+The GPS page now resolves an active trip's existing destination address through
+the supported Nominatim geocoder when coordinates were not persisted, while
+still preferring stored coordinates. It displays the destination without GPS,
+requests an OSRM road route only when a genuine current fix exists, and keeps
+live marker updates incremental. No coordinates are fabricated or persisted by
+the fallback.

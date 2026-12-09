@@ -66,22 +66,39 @@ export default function GpsTrackingPage() {
     .sort((a, b) => b.startTime.localeCompare(a.startTime));
   const routeTrip = selection?.trip ?? availableTrips.find((trip) => trip.status === 'in-progress')?.id
     ?? selectedPoint?.tripId ?? availableTrips[0]?.id;
+  const selectedTrip = routeTrip ? records.get(routeTrip) : undefined;
   const latestSelected = selection ? locations[selection.vehicle] : undefined;
+  const [resolvedDestination, setResolvedDestination] = useState<[number, number] | undefined>();
+  useEffect(() => {
+    const stored = selectedTrip?.destinationLat != null && selectedTrip.destinationLng != null
+      ? [selectedTrip.destinationLat, selectedTrip.destinationLng] as [number, number]
+      : undefined;
+    if (stored || !selectedTrip?.endLocation) { setResolvedDestination(stored); return; }
+    const controller = new AbortController();
+    setResolvedDestination(undefined);
+    fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(selectedTrip.endLocation)}`, {
+      signal: controller.signal, headers: { Accept: 'application/json' },
+    }).then((response) => response.ok ? response.json() : []).then((places: Array<{ lat: string; lon: string }>) => {
+      const place = places[0];
+      if (place) setResolvedDestination([Number(place.lat), Number(place.lon)]);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [selectedTrip?.id, selectedTrip?.endLocation, selectedTrip?.destinationLat, selectedTrip?.destinationLng]);
+  const effectiveDestination = resolvedDestination;
   const { data: history, error: historyError } = useAsyncData(
     () => routeTrip && !USE_MOCK_DATA ? getTripGPSRoute(routeTrip) : Promise.resolve([]),
     [routeTrip, latestSelected?.tripId === routeTrip && latestSelected?.source === 'live' ? latestSelected.timestamp : undefined],
   );
   const route = (history ?? []).filter((point) => point.tripId === routeTrip);
-  const selectedTrip = routeTrip ? records.get(routeTrip) : undefined;
   const [plannedRoute, setPlannedRoute] = useState<[number, number][]>([]);
   useEffect(() => {
     const point = selectedPoint;
-    if (!point || selectedTrip?.destinationLat == null || selectedTrip.destinationLng == null) { setPlannedRoute([]); return; }
+    if (!point || !effectiveDestination) { setPlannedRoute([]); return; }
     const controller = new AbortController();
-    fetch(`https://router.project-osrm.org/route/v1/driving/${point.lng},${point.lat};${selectedTrip.destinationLng},${selectedTrip.destinationLat}?overview=full&geometries=geojson`, { signal: controller.signal })
+    fetch(`https://router.project-osrm.org/route/v1/driving/${point.lng},${point.lat};${effectiveDestination[1]},${effectiveDestination[0]}?overview=full&geometries=geojson`, { signal: controller.signal })
       .then((response) => response.ok ? response.json() : null).then((payload) => setPlannedRoute(payload?.routes?.[0]?.geometry?.coordinates?.map(([lng, lat]: [number, number]) => [lat, lng]) ?? [])).catch(() => setPlannedRoute([]));
     return () => controller.abort();
-  }, [selectedPoint?.timestamp, selectedTrip?.id, selectedTrip?.destinationLat, selectedTrip?.destinationLng]);
+  }, [selectedPoint?.timestamp, selectedTrip?.id, effectiveDestination?.[0], effectiveDestination?.[1]]);
   const vehicleById = new Map((vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
   const driverById = new Map((drivers ?? []).map((driver) => [driver.id, driver]));
   if (!initial && status === 'loading') return <LoadingState label="Loading locations…" />;
@@ -92,7 +109,7 @@ export default function GpsTrackingPage() {
       <div className="p-3"><CardHeader title="Fleet map" /></div>
       <FleetMap locations={points} vehicles={vehicles ?? []} drivers={drivers ?? []} height="560px"
         selectedVehicleId={selection?.vehicle} route={route} focusRequest={focusRequest}
-        destination={selectedTrip?.destinationLat != null && selectedTrip.destinationLng != null ? [selectedTrip.destinationLat, selectedTrip.destinationLng] : undefined}
+        destination={effectiveDestination}
         plannedRoute={plannedRoute} />
     </Card>
     <Card>
