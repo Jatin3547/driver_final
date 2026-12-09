@@ -13,10 +13,36 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import MANAGER_ROLES, get_current_user, get_db, require_fleet_admin
-from app.models import Driver, User
+from app.models import Driver, Trip, User, Vehicle
 from app.services.serializers import driver_to_dict
 
 router = APIRouter()
+
+
+@router.patch("/{driver_code}/vehicle")
+def assign_driver_vehicle(driver_code: str, vehicle_code: str | None = None, db: Session = Depends(get_db), _admin: User = Depends(require_fleet_admin)):
+    """Assign or unassign a vehicle; active trips cannot be disrupted."""
+    driver = db.query(Driver).filter(Driver.code == driver_code).first()
+    if not driver:
+        raise HTTPException(status_code=404, detail="Driver not found")
+    if driver.approval_status == "pending":
+        raise HTTPException(status_code=409, detail="Approve the driver before assigning a vehicle")
+    active = db.query(Trip).filter(Trip.driver_id == driver.id, Trip.status == "in-progress").first()
+    if active and vehicle_code is None:
+        raise HTTPException(status_code=409, detail="End the driver's active trip before unassigning a vehicle")
+    vehicle = None
+    if vehicle_code:
+        vehicle = db.query(Vehicle).filter(Vehicle.code == vehicle_code).first()
+        if not vehicle:
+            raise HTTPException(status_code=404, detail="Vehicle not found")
+        owner = db.query(Driver).filter(Driver.assigned_vehicle_id == vehicle.id, Driver.id != driver.id).first()
+        if owner:
+            raise HTTPException(status_code=409, detail=f"Vehicle is already assigned to {owner.code}")
+        if vehicle.status in {"maintenance", "offline"}:
+            raise HTTPException(status_code=409, detail="Vehicle is not available for assignment")
+    driver.assigned_vehicle_id = vehicle.id if vehicle else None
+    db.commit(); db.refresh(driver)
+    return driver_to_dict(driver)
 
 
 @router.patch("/{driver_code}/approval")

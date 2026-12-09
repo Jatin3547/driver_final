@@ -21,3 +21,7 @@ export async function getAssignedVehicle(): Promise<Vehicle | undefined> {
     return undefined;
   }
 }
+
+export async function createVehicle(payload: { plateNumber: string; type: string; make: string; model: string; year: number; status: string }): Promise<Vehicle> {
+  return apiClient.post<Vehicle>('/vehicles', payload);
+}

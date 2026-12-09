@@ -4,9 +4,10 @@ import type { TableColumn } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
 import { driverStatusTone } from '@/utils/statusColors';
 import type { Driver } from '@/types';
-import { updateDriverApproval } from '@/services/api/driverService';
+import { assignDriverVehicle, updateDriverApproval } from '@/services/api/driverService';
+import type { Vehicle } from '@/types';
 
-export function DriverTable({ drivers }: { drivers: Driver[] }) {
+export function DriverTable({ drivers, vehicles = [] }: { drivers: Driver[]; vehicles?: Vehicle[] }) {
   const navigate = useNavigate();
 
   const columns: TableColumn<Driver>[] = [
@@ -26,7 +27,7 @@ export function DriverTable({ drivers }: { drivers: Driver[] }) {
       ),
     },
     { key: 'license', header: 'License No.', render: (d) => <span className="text-text-secondary">{d.licenseNumber}</span> },
-    { key: 'vehicle', header: 'Vehicle', render: (d) => <span className="text-text-secondary">{d.assignedVehicleId ?? '—'}</span> },
+    { key: 'vehicle', header: 'Vehicle', render: (d) => <select aria-label={`Vehicle for ${d.name}`} value={d.assignedVehicleId ?? ''} onClick={(e) => e.stopPropagation()} onChange={async (e) => { e.stopPropagation(); await assignDriverVehicle(d.id, e.target.value || undefined); window.location.reload(); }} className="rounded border border-border bg-surface px-2 py-1 text-xs"><option value="">Unassigned</option>{vehicles.filter((v) => !v.assignedDriverId || v.assignedDriverId === d.id).map((v) => <option key={v.id} value={v.id}>{v.id} · {v.plateNumber}</option>)}</select> },
     { key: 'status', header: 'Status', render: (d) => <div><Badge label={(d.approvalStatus === 'pending' ? 'pending approval' : d.status).replace('-', ' ')} tone={driverStatusTone(d.status)} /><span className="ml-2 inline-flex gap-2">{d.approvalStatus === 'pending' && <><button type="button" className="text-xs text-brand-blue hover:underline" onClick={async (event) => { event.stopPropagation(); await updateDriverApproval(d.id, 'approve'); window.location.reload(); }}>Approve</button><button type="button" className="text-xs text-status-danger-text hover:underline" onClick={async (event) => { event.stopPropagation(); await updateDriverApproval(d.id, 'reject', 'Rejected by fleet manager'); window.location.reload(); }}>Reject</button></>}{d.status === 'suspended' && d.approvalStatus !== 'pending' && <button type="button" className="text-xs text-brand-blue hover:underline" onClick={async (event) => { event.stopPropagation(); await updateDriverApproval(d.id, 'reactivate'); window.location.reload(); }}>Reactivate</button>}{d.status !== 'suspended' && d.approvalStatus === 'approved' && <button type="button" className="text-xs text-status-danger-text hover:underline" onClick={async (event) => { event.stopPropagation(); await updateDriverApproval(d.id, 'suspend'); window.location.reload(); }}>Suspend</button>}</span></div> },
     {
       key: 'score',

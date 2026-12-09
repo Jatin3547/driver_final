@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useDrivers } from '@/hooks/useDrivers';
+import { useVehicles } from '@/hooks/useVehicles';
 import { DriverTable } from '@/components/drivers/DriverTable';
 import { Card } from '@/components/ui/Card';
 import { SearchInput } from '@/components/ui/SearchInput';
@@ -17,6 +18,7 @@ const STATUS_OPTIONS = [
 
 export default function DriversPage() {
   const { data: drivers, status, error, refetch } = useDrivers();
+  const { data: vehicles } = useVehicles();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -50,7 +52,7 @@ export default function DriversPage() {
       </div>
 
       <Card>
-        <DriverTable drivers={filtered} />
+            <DriverTable drivers={filtered} vehicles={vehicles ?? []} />
       </Card>
     </div>
   );

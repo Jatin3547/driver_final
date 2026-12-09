@@ -194,6 +194,18 @@ async def start_my_trip(payload: DriverTripStart | None = None, db: Session = De
     if payload.cameraMode == "droidcam":
         if not payload.cameraHost or payload.cameraPort is None:
             raise HTTPException(422, "DroidCam host and port are required")
+        # A DroidCam stream is a physical device resource.  Keep it isolated
+        # to one active trip so a second driver cannot silently steal the
+        # first driver's camera session.
+        camera_in_use = (db.query(Trip)
+                         .filter(Trip.status == "in-progress",
+                                 Trip.camera_mode == "droidcam",
+                                 Trip.camera_host == payload.cameraHost,
+                                 Trip.camera_port == payload.cameraPort,
+                                 Trip.driver_id != driver.id)
+                         .first())
+        if camera_in_use:
+            raise HTTPException(409, "This camera is already in use by another active trip.")
         try:
             camera_url = validate_camera_endpoint(payload.cameraHost, payload.cameraPort)
         except ValueError as exc:

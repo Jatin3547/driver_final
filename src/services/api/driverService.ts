@@ -21,3 +21,7 @@ export async function getMyDriverProfile(): Promise<Driver> {
 export async function updateDriverApproval(id: string, decision: 'approve' | 'reject' | 'suspend' | 'reactivate', reason?: string): Promise<Driver> {
   return apiClient.patch<Driver>(`/drivers/${id}/approval?decision=${decision}${reason ? `&reason=${encodeURIComponent(reason)}` : ''}`, {});
 }
+
+export async function assignDriverVehicle(driverId: string, vehicleCode?: string): Promise<Driver> {
+  return apiClient.patch<Driver>(`/drivers/${driverId}/vehicle${vehicleCode ? `?vehicle_code=${encodeURIComponent(vehicleCode)}` : ''}`, {});
+}
