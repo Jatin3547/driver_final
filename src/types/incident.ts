@@ -16,6 +16,7 @@ export interface Incident {
   timestamp: string; // ISO datetime
   location: string;
   description: string;
+  cameraSource?: string | null;
   snapshotUrl?: string;
 }
 

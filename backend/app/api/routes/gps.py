@@ -216,6 +216,44 @@ async def mobile_status(db: Session = Depends(get_db), x_gps_grant: str | None =
     return {"connected": True, "config": gps_driver_config(trip.driver)}
 
 
+@router.get("/mobile/alerts")
+def mobile_alerts(db: Session = Depends(get_db), x_gps_grant: str | None = Header(None)):
+    """Return the authoritative current warning state to the paired device."""
+    trip = _mobile_trip(db, _find_scope(_grants, x_gps_grant))
+    from app.ai.factory import get_driver_status
+
+    status = get_driver_status(trip.driver.code, trip.vehicle.code)
+    now = datetime.now(timezone.utc)
+    status_time = status.get("frameTimestamp") or status.get("lastUpdated")
+    fresh = False
+    if status_time:
+        try:
+            parsed = datetime.fromisoformat(str(status_time).replace("Z", "+00:00"))
+            fresh = (now - parsed).total_seconds() <= 3.0
+        except ValueError:
+            pass
+    reason = None
+    for candidate, fields in (
+        ("drowsiness", ("drowsinessLevel", "eyeState")),
+        ("phone_use", ("phoneUseStatus",)),
+        ("distraction", ("distractionStatus",)),
+    ):
+        if any(status.get(field) in {"warning", "critical"} for field in fields):
+            reason = candidate
+            break
+    active = bool(fresh and reason and status.get("source") in {"live", "browser_live"})
+    revision = status_time or now.isoformat()
+    return {
+        "active": active,
+        "reason": reason if active else None,
+        "alertId": f"{trip.id}:{revision}:{reason or 'clear'}",
+        "tripId": trip.id,
+        "driverId": trip.driver.code,
+        "timestamp": status_time or now.isoformat(),
+        "source": status.get("source", "none"),
+    }
+
+
 @router.delete("/mobile")
 async def disconnect_mobile(db: Session = Depends(get_db), x_gps_grant: str | None = Header(None)):
     trip = _mobile_trip(db, _find_scope(_grants, x_gps_grant))

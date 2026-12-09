@@ -243,3 +243,12 @@ portable evidence keys, SQLite metadata, physical MP4 validation, and manager
 notifications. No fake events or AI threshold changes were introduced. A
 physical phone logout/close-tab/end-trip run still requires the configured
 DroidCam device and remains a manual verification step.
+## Centralized session and alert audit (December 2026)
+
+The shared backend detector now exposes session metadata and an authenticated
+manager JPEG preview for active DroidCam trips, removing manager-side source
+takeover and duplicate browser evidence recording. Manager views are silent;
+Android polls a grant-scoped alert endpoint for driver-only warnings. Backend
+tests passed 133 tests with one skip, frontend lint exited successfully with
+existing warnings, and the production build passed. Physical DroidCam, Android
+audio, and browser visual smoke testing remain deployment checks.

@@ -109,6 +109,11 @@ def process_detection(
             if detection.confidence is not None
             else f"{label} detected ({detection.source}) by temporal signal rules."
         ),
+        camera_source=(
+            "droidcam" if active_trip and active_trip.camera_mode == "droidcam"
+            else "webcam" if active_trip and active_trip.camera_mode == "webcam"
+            else detection.source
+        ),
         timestamp=datetime.now(timezone.utc),
     )
     db.add(incident)

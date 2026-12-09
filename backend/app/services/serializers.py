@@ -74,6 +74,7 @@ def incident_to_dict(i: Incident, driver: Driver | None, vehicle: Vehicle | None
         "timestamp": _iso(i.timestamp),
         "location": i.location,
         "description": i.description,
+        "cameraSource": getattr(i, "camera_source", None),
         "acknowledgedBy": i.acknowledged_by,
         "snapshotUrl": snapshot_url,
     }
@@ -191,3 +192,22 @@ def safety_event_to_dict(e: SafetyEvent, driver_code: str, vehicle_code: str) ->
         "timestamp": _iso(e.timestamp),
         "snapshotUrl": e.snapshot_url,
     }
+
+
+def monitoring_session_to_dict(status: dict, trip, driver, vehicle) -> dict:
+    """Attach authoritative trip/session identity to a monitoring snapshot."""
+    result = dict(status)
+    if trip is None or not (result.get("lastUpdated") or result.get("frameTimestamp")):
+        return result
+    result.update({
+        "monitoringSessionId": f"trip:{trip.id}",
+        "tripId": trip.id,
+        "driverId": driver.code,
+        "driverName": driver.name,
+        "vehicleId": vehicle.code,
+        "vehiclePlate": vehicle.plate_number,
+        "cameraMode": trip.camera_mode,
+        "selectedCameraSource": "DroidCam" if trip.camera_mode == "droidcam" else "Webcam" if trip.camera_mode == "webcam" else "Unknown",
+        "lastInferenceTimestamp": result.get("frameTimestamp") or result.get("lastUpdated"),
+    })
+    return result

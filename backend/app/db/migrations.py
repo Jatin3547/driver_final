@@ -19,6 +19,7 @@ MIGRATION_SCHEMA: dict[str, list[tuple[str, str, bool, bool]]] = {
         ("trip_id", "VARCHAR", True, True),
         ("safety_event_id", "VARCHAR", True, False),
         ("acknowledged_by", "VARCHAR", True, False),
+        ("camera_source", "VARCHAR", True, False),
     ],
     "evidence": [
         ("snapshot_path", "VARCHAR", True, False),

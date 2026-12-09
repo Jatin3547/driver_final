@@ -39,7 +39,7 @@ from app.api.deps import get_current_driver, get_db, require_fleet_admin, requir
 from app.models import Driver, SafetyEvent, Trip, User, Vehicle
 from app.services.safety_engine import process_detection
 from app.services.evidence_trace import evidence_trace
-from app.services.serializers import alert_to_dict, incident_to_dict, safety_event_to_dict
+from app.services.serializers import alert_to_dict, incident_to_dict, safety_event_to_dict, monitoring_session_to_dict
 from app.websocket.manager import manager
 
 router = APIRouter()
@@ -76,9 +76,10 @@ def monitoring_status(db: Session = Depends(get_db), _admin: User = Depends(requ
                 from app.ai.factory import active_source as current_source
                 detector = get_detector()
                 if current_source() == "live" and hasattr(detector, "get_monitoring_status"):
-                    status = detector.get_monitoring_status(driver.code, vehicle.code)
+                    status = monitoring_session_to_dict(detector.get_monitoring_status(driver.code, vehicle.code), active_trip, driver, vehicle)
                 else:
                     status = get_driver_status(driver.code, vehicle.code)
+                    status = monitoring_session_to_dict(status, active_trip, driver, vehicle)
             else:
                 status = get_driver_status(driver.code, vehicle.code)
         results.append(status)
@@ -109,7 +110,7 @@ def monitoring_my_status(driver: Driver = Depends(get_current_driver), db: Sessi
             # DroidCam uses the shared server CameraManager rather than a
             # browser-session registry. Return the detector's real snapshot so
             # preview and Live Driving Signals describe the same frames.
-            return get_driver_status(driver.code, vehicle.code)
+            return monitoring_session_to_dict(get_driver_status(driver.code, vehicle.code), active_trip, driver, vehicle)
     # Never expose the fleet server's physical camera feed as if it belonged to
     # this driver. Driver AI is live only while their authenticated browser
     # session is sending frames.
@@ -171,11 +172,6 @@ def start_my_camera_session(driver: Driver = Depends(get_current_driver), db: Se
     vehicle = db.query(Vehicle).filter(Vehicle.id == driver.assigned_vehicle_id).first()
     if not vehicle:
         raise HTTPException(status_code=409, detail="Assigned vehicle was not found")
-    # The single server CameraManager is owned by an active DroidCam trip.
-    # Do not let a browser session pause or replace that stream while the trip
-    # is running; the trip remains independent of dashboard authentication.
-    if db.query(Trip.id).filter(Trip.status == "in-progress", Trip.camera_mode == "droidcam").first():
-        raise HTTPException(status_code=409, detail="The active DroidCam trip owns the backend camera; use End Trip before switching sources")
     existing = browser_sessions.get(driver.id)
     if existing:
         raise HTTPException(status_code=409, detail="A camera session is already active for this driver account; reconnect may resume it")
@@ -354,7 +350,15 @@ _PREVIEW_IDLE_SECONDS = 10
 
 
 @router.get("/video-feed")
-def monitoring_video_feed(_admin: User = Depends(require_fleet_media_admin)):
+def monitoring_video_feed(driver_id: str | None = None, db: Session = Depends(get_db), _admin: User = Depends(require_fleet_media_admin)):
+    if driver_id:
+        owner = db.query(Driver).filter(Driver.code == driver_id).first()
+        active = db.query(Trip).filter(
+            Trip.status == "in-progress", Trip.camera_mode == "droidcam",
+            Trip.driver_id == (owner.id if owner else "")
+        ).first()
+        if not active:
+            raise HTTPException(409, "No active authorized DroidCam session exists for this driver")
     async def frame_stream():
         last_frame = time.monotonic()
         while time.monotonic() - last_frame < _PREVIEW_IDLE_SECONDS:
@@ -376,6 +380,23 @@ def monitoring_video_feed(_admin: User = Depends(require_fleet_media_admin)):
             "Expires": "0",
         },
     )
+
+
+@router.get("/driver-camera-preview")
+def monitoring_driver_camera_preview(driver_id: str, db: Session = Depends(get_db), _admin: User = Depends(require_fleet_media_admin)):
+    """Return one JPEG from a specific authorized active DroidCam trip."""
+    owner = db.query(Driver).filter(Driver.code == driver_id).first()
+    active = db.query(Trip).filter(
+        Trip.status == "in-progress", Trip.camera_mode == "droidcam",
+        Trip.driver_id == (owner.id if owner else "")
+    ).first()
+    if not active:
+        raise HTTPException(409, "No active authorized DroidCam session exists for this driver")
+    detector = get_detector()
+    frame_bytes = detector.get_latest_jpeg_frame() if detector and hasattr(detector, "get_latest_jpeg_frame") else None
+    if not frame_bytes:
+        raise HTTPException(503, "DroidCam is connected but no video frame has arrived yet")
+    return Response(content=frame_bytes, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/current-snapshot")

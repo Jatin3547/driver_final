@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, Eye, Moon, Smartphone, User, UserX, AlertTriangle, Activity, Wifi, RefreshCw, CheckCircle2, XCircle, Volume2, VolumeX } from 'lucide-react';
+import { Camera, Eye, Moon, Smartphone, User, UserX, AlertTriangle, Activity, Wifi, RefreshCw, VolumeX } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { monitoringSignalTone } from '@/utils/statusColors';
 import { timeAgo } from '@/utils/formatDate';
-import { startContinuousAlarm, stopContinuousAlarm, isAudioMuted } from '@/utils/audioAlert';
+import { stopContinuousAlarm, isAudioMuted } from '@/utils/audioAlert';
 import { useFleetSocketEvent } from '@/hooks/useFleetSocketEvent';
 import { useIncidentRecorder } from '@/hooks/useIncidentRecorder';
 import { API_BASE_URL } from '@/services/config';
@@ -35,8 +35,6 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
 
   const [camStatus, setCamStatus] = useState<'stopped' | 'connecting' | 'live' | 'permission_denied' | 'error'>('stopped');
   const [videoResolution, setVideoResolution] = useState<{ width: number; height: number } | null>(null);
-  const [frameCount, setFrameCount] = useState(0);
-  const [buzzerTriggered, setBuzzerTriggered] = useState(false);
   const [usbError, setUsbError] = useState<string | null>(null);
   const [droidCamError, setDroidCamError] = useState<string | null>(null);
   const [isSplashDetected, setIsSplashDetected] = useState(false);
@@ -47,6 +45,39 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
   const droidCamImgRef = useRef<HTMLImageElement | null>(null);
   const droidCamCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
+  const [managerPreviewUrl, setManagerPreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (backendOwnedCamera) {
+      setCameraMode(status.cameraMode === 'droidcam' ? 'droidcam' : 'webcam');
+    }
+  }, [backendOwnedCamera, status.cameraMode]);
+  const effectiveSourceLabel = status.selectedCameraSource ?? (cameraMode === 'droidcam' ? 'DroidCam' : 'Webcam');
+
+  useEffect(() => {
+    if (!backendOwnedCamera || status.cameraMode !== 'droidcam') {
+      setManagerPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return null; });
+      return;
+    }
+    let active = true;
+    let timer: number | null = null;
+    let failures = 0;
+    const poll = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/monitoring/driver-camera-preview?driver_id=${encodeURIComponent(status.driverId)}`, {
+          headers: { Authorization: `Bearer ${getStoredToken() ?? ''}` },
+        });
+        if (!response.ok) throw new Error(`Preview unavailable (${response.status})`);
+        const next = URL.createObjectURL(await response.blob());
+        if (active) {
+          setManagerPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return next; });
+          failures = 0;
+        } else URL.revokeObjectURL(next);
+      } catch { failures += 1; }
+      if (active) timer = window.setTimeout(poll, failures ? 1500 : 250);
+    };
+    void poll();
+    return () => { active = false; if (timer !== null) window.clearTimeout(timer); };
+  }, [backendOwnedCamera, status.cameraMode, status.driverId]);
 
   const isLiveFeedValid = !isSplashDetected && (
     (cameraMode === 'webcam' && camStatus === 'live') ||
@@ -84,58 +115,14 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
     }
   });
 
-  // Continuous in-cab acoustic wake-up buzzer alarm
+  // Fleet-manager monitoring is always silent. DriverDashboardPage and the
+  // Android companion own audible warning playback.
   useEffect(() => {
-    if (!isPrimaryDriver) {
-      stopContinuousAlarm();
-      setBuzzerTriggered(false);
-      return;
-    }
-
-    const isEyesClosed =
-      status.drowsinessLevel === 'critical' ||
-      status.drowsinessLevel === 'warning' ||
-      status.eyeState === 'critical' ||
-      status.eyeState === 'warning';
-
-    const isPhoneUse =
-      status.phoneUseStatus === 'critical' ||
-      status.phoneUseStatus === 'warning';
-
-    const isDistracted =
-      status.distractionStatus === 'critical' ||
-      status.distractionStatus === 'warning';
-
-    const statusTime = Date.parse(status.frameTimestamp ?? status.lastUpdated);
-    const fresh = Number.isFinite(statusTime) && Date.now() - statusTime <= 3000;
-    const cameraActive = status.source === 'live' || status.source === 'browser_live';
-    const shouldAlarm = fresh && cameraActive &&
-      (status.cameraStatus === 'active' || status.cameraStatus === 'browser_active') &&
-      (isEyesClosed || isPhoneUse || isDistracted);
-
-    if (shouldAlarm) {
-      setBuzzerTriggered(true);
-      const reason = isEyesClosed
-        ? 'eyes_closed'
-        : isPhoneUse
-        ? 'phone_use'
-        : 'distraction';
-      startContinuousAlarm(reason);
-    } else {
-      setBuzzerTriggered(false);
-      stopContinuousAlarm();
-    }
-
+    stopContinuousAlarm();
     return () => {
       stopContinuousAlarm();
     };
-  }, [
-    isPrimaryDriver,
-    status.drowsinessLevel,
-    status.eyeState,
-    status.phoneUseStatus,
-    status.distractionStatus,
-  ]);
+  }, []);
 
   // Clean release of USB camera tracks
   const stopUsbCameraTracks = useCallback(() => {
@@ -363,7 +350,6 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
                 body: blob,
               headers: { 'Content-Type': 'image/jpeg', Authorization: `Bearer ${getStoredToken() ?? ''}` },
               });
-              setFrameCount((prev) => prev + 1);
             } catch {
               // Ignore network drops
             }
@@ -409,7 +395,6 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
       if (img && img.complete && img.naturalWidth > 0 && ctx) {
         try {
           ctx.drawImage(img, 0, 0, 640, 480);
-          setFrameCount((prev) => prev + 1);
         } catch {
           // Ignore draw glitches
         }
@@ -453,7 +438,7 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
         ) : (
           <img
             ref={droidCamImgRef}
-            src={`${API_BASE_URL}/monitoring/video-feed?token=${encodeURIComponent(getStoredToken() ?? '')}`}
+            src={managerPreviewUrl ?? undefined}
             alt="DroidCam Wi-Fi Live Feed"
             crossOrigin="anonymous"
             onLoad={() => {
@@ -470,21 +455,6 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
         {/* Hidden canvas for DroidCam MediaStream evidence recording */}
         <canvas ref={droidCamCanvasRef} width={640} height={480} className="hidden" />
 
-        {/* In-Cab Acoustic Wake-Up Alarm Banner */}
-        {buzzerTriggered && isPrimaryDriver && (
-          <div className="absolute top-0 left-0 right-0 bg-red-600 text-white text-[11px] font-bold py-1 px-3 flex items-center justify-between shadow-lg animate-pulse z-30">
-            <span className="flex items-center gap-1.5 tracking-wide">
-              <AlertTriangle size={13} className="text-yellow-300 animate-bounce" />
-              {status.eyeState === 'critical' || status.drowsinessLevel === 'critical' || status.eyeState === 'warning'
-                ? '🚨 SLEEP DETECTED / EYES CLOSED — WAKE UP!'
-                : status.phoneUseStatus === 'critical' || status.phoneUseStatus === 'warning'
-                ? '📱 PHONE USE DETECTED — PUT PHONE DOWN!'
-                : '⚠️ DRIVER DISTRACTED — LOOK AT ROAD!'}
-            </span>
-            <span className="text-[10px] bg-black/40 px-1.5 py-0.5 rounded uppercase">ALARM ACTIVE</span>
-          </div>
-        )}
-
         {/* Video Overlay Diagnostic Pill */}
         <span className="absolute top-2 left-2 text-[10px] font-medium bg-black/75 text-white px-2 py-0.5 rounded flex items-center gap-1.5 shadow-sm backdrop-blur-xs z-20">
           <span
@@ -496,9 +466,7 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
                 : 'bg-status-warning-text'
             }`}
           />
-          {cameraMode === 'webcam'
-            ? `LAPTOP WEBCAM ${camStatus.toUpperCase()}`
-            : 'DROIDCAM'}
+          {effectiveSourceLabel.toUpperCase()}{cameraMode === 'webcam' ? ` ${camStatus.toUpperCase()}` : ''}
           {cameraMode === 'webcam' && videoResolution
             ? ` (${videoResolution.width}x${videoResolution.height})`
             : ''}
@@ -556,7 +524,7 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
             <Activity size={12} className={camStatus === 'live' ? 'text-status-success-text animate-spin' : 'text-text-muted'} />
             <span className="font-medium">Active Source:</span>
             <span className="text-text-primary font-semibold">
-              {cameraMode === 'webcam' ? 'Laptop / USB Webcam' : 'DroidCam (Wi-Fi)'}
+              {effectiveSourceLabel}
             </span>
           </div>
 
@@ -663,15 +631,6 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
             />
           </div>
         </div>
-
-        {buzzerTriggered && (
-          <div className="mb-3 px-2.5 py-1.5 bg-status-danger-bg border border-status-danger-border rounded-md text-[11px] font-semibold text-status-danger-text flex items-center justify-between animate-pulse">
-            <span className="flex items-center gap-1.5">
-              <AlertTriangle size={13} /> IN-CAB BUZZER SOUNDING
-            </span>
-            <Volume2 size={13} />
-          </div>
-        )}
 
         <div className="space-y-2 flex-1">
           {signalRows.map(({ key, label, icon: Icon }) => {

@@ -59,6 +59,7 @@ from app.services.serializers import (
     gps_to_dict,
     incident_to_dict,
     safety_event_to_dict,
+    monitoring_session_to_dict,
 )
 from app.websocket.manager import manager
 
@@ -163,6 +164,8 @@ async def _broadcast_loop() -> None:
                     if not vehicle:
                         continue
                     status = await run_in_threadpool(get_driver_status, driver.code, vehicle.code)
+                    if droidcam_trip is not None and source == "live":
+                        status = monitoring_session_to_dict(status, droidcam_trip, driver, vehicle)
                     await manager.broadcast("monitoring_update", status)
 
             # --- AI detection -> safety event -> incident/alert escalation ---

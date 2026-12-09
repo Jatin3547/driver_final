@@ -56,6 +56,13 @@ export interface DriverMonitoringStatus {
   frameTimestamp?: string;
   cameraStatus?: 'active' | 'browser_active' | 'disconnected' | 'reconnecting' | 'simulated' | 'stopped' | string;
   aiHealth?: 'healthy' | 'degraded';
+  monitoringSessionId?: string;
+  tripId?: string;
+  driverName?: string;
+  vehiclePlate?: string;
+  cameraMode?: 'webcam' | 'droidcam' | string | null;
+  selectedCameraSource?: 'Webcam' | 'DroidCam' | 'Unknown' | string;
+  lastInferenceTimestamp?: string | null;
   error?: string | null;
   phoneDiagnostics?: {
     available?: boolean;

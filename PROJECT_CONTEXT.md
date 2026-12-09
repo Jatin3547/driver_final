@@ -210,3 +210,12 @@ automatic reconnection. The driver dashboard records an active DroidCam trip
 locally and asks for confirmation before logout so the monitoring continuation
 is explicit. Browser Webcam trips retain their existing browser-session and
 MediaRecorder lifecycle.
+## Central monitoring metadata and Android alerts
+
+Live DroidCam status responses carry authoritative trip/session identity,
+camera mode/source, and last-inference metadata. Fleet managers use an
+authenticated single-frame preview endpoint; the browser never embeds the
+phone's HTTP stream directly. Manager monitoring is view-only and silent, and
+incidents persist their camera source. The paired Android GPS service polls a
+grant-scoped alert endpoint for fresh driver warnings; GPS and camera ownership
+remain independent.

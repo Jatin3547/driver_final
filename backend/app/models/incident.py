@@ -26,6 +26,7 @@ class Incident(Base):
     status: Mapped[str] = mapped_column(String, default="open")  # open|reviewed|resolved
     location: Mapped[str] = mapped_column(String, default="")
     description: Mapped[str] = mapped_column(String, default="")
+    camera_source: Mapped[str | None] = mapped_column(String, nullable=True)
     acknowledged_by: Mapped[str | None] = mapped_column(String, nullable=True)
     timestamp: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc), index=True

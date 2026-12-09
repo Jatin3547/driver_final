@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { getMonitoringStatuses, getMonitoringEvents, getAiStatus, getBrowserCameraSessions, type BrowserCameraSession } from '@/services/api/monitoringService';
 import { getDrivers } from '@/services/api/driverService';
@@ -8,8 +8,8 @@ import { MonitoringStatusGrid } from '@/components/monitoring/MonitoringStatusGr
 import { EventTimeline } from '@/components/monitoring/EventTimeline';
 import { LoadingState, ErrorState } from '@/components/ui/States';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { Camera, Radio, Volume2, VolumeX, BellRing } from 'lucide-react';
-import { playImmediateDriverWarning, isAudioMuted, setAudioMuted, stopContinuousAlarm } from '@/utils/audioAlert';
+import { Camera, Radio, VolumeX } from 'lucide-react';
+import { stopContinuousAlarm } from '@/utils/audioAlert';
 import { formatDateTime } from '@/utils/formatDate';
 import type { DriverMonitoringStatus, MonitoringEvent } from '@/types';
 
@@ -23,14 +23,10 @@ export default function MonitoringPage() {
 
   const [liveStatuses, setLiveStatuses] = useState<DriverMonitoringStatus[] | null>(null);
   const [liveEvents, setLiveEvents] = useState<MonitoringEvent[] | null>(null);
-  const [audioMuted, setAudioMutedState] = useState<boolean>(() => isAudioMuted());
-  const [lastBeepMessage, setLastBeepMessage] = useState<string | null>(null);
-
+  const [incidentNotice, setIncidentNotice] = useState<{ id: string; driverId?: string; vehicleId?: string; type?: string; severity?: string; timestamp?: string; cameraSource?: string; evidenceSource?: string } | null>(null);
+  const seenIncidentIds = useRef(new Set<string>());
   useEffect(() => {
-    const handleSettingsChanged = () => setAudioMutedState(isAudioMuted());
-    window.addEventListener('fleetguard_audio_settings_changed', handleSettingsChanged);
     return () => {
-      window.removeEventListener('fleetguard_audio_settings_changed', handleSettingsChanged);
       stopContinuousAlarm();
     };
   }, []);
@@ -67,30 +63,14 @@ export default function MonitoringPage() {
       return [event, ...base].slice(0, 50);
     });
 
-    // Acoustic wake-up buzzer ONLY for live driver on: distraction, phone use, or eyes closed / drowsiness
-    const isLiveTarget = event.driverId === 'DRV-001' || event.source === 'live' || event.source === 'browser_live';
-    const isTargetEvent = ['drowsiness', 'eye_closure', 'distraction', 'phone_use'].includes(event.type);
-
-    if (isLiveTarget && isTargetEvent) {
-      const sounded = playImmediateDriverWarning('critical');
-      if (sounded) {
-        setLastBeepMessage(`Wake-up alarm sounded: ${event.type.replace('_', ' ').toUpperCase()}`);
-        setTimeout(() => setLastBeepMessage(null), 3500);
-      }
-    }
   });
 
-  const toggleMute = () => {
-    const next = !audioMuted;
-    setAudioMuted(next);
-    setAudioMutedState(next);
-  };
-
-  const handleTestBeep = () => {
-    playImmediateDriverWarning('test', true);
-    setLastBeepMessage('In-cab test chime sounded.');
-    setTimeout(() => setLastBeepMessage(null), 3000);
-  };
+  useFleetSocketEvent<{ id: string; driverId?: string; vehicleId?: string; type?: string; severity?: string; timestamp?: string; cameraSource?: string; evidenceSource?: string }>('incident_created', (incident) => {
+    if (!incident.id || seenIncidentIds.current.has(incident.id)) return;
+    seenIncidentIds.current.add(incident.id);
+    setIncidentNotice(incident);
+    window.setTimeout(() => setIncidentNotice((current) => current?.id === incident.id ? null : current), 9000);
+  });
 
   if (status === 'loading') return <LoadingState label="Connecting to monitoring feeds…" />;
   if (status === 'error') return <ErrorState message={error ?? 'Unknown error'} onRetry={refetch} />;
@@ -101,6 +81,13 @@ export default function MonitoringPage() {
 
   return (
     <div className="space-y-6">
+      {incidentNotice && <div role="status" className="fixed right-5 top-5 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-lg border border-status-danger-border bg-surface p-4 shadow-xl">
+        <p className="text-xs font-semibold uppercase tracking-wide text-status-danger-text">New driver safety incident</p>
+        <p className="mt-1 text-sm font-semibold text-text-primary">{incidentNotice.type?.replaceAll('_', ' ') ?? 'Safety event'} · {incidentNotice.severity ?? 'unknown'}</p>
+        <p className="mt-1 text-xs text-text-muted">Driver {incidentNotice.driverId ?? '—'} · Vehicle {incidentNotice.vehicleId ?? '—'} · {incidentNotice.cameraSource ?? 'camera unavailable'} · {incidentNotice.timestamp ? formatDateTime(incidentNotice.timestamp) : 'just now'}</p>
+        <p className="mt-2 text-[11px] text-text-muted">Visual notification only. Driver audio is handled by the driver/Android client.</p>
+        <button type="button" className="mt-3 text-xs font-medium text-brand-blue" onClick={() => setIncidentNotice(null)}>Dismiss</button>
+      </div>}
       {/* Top Banner: Diagnostics & Audio Warning Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface border border-border rounded-lg p-3">
         <div
@@ -126,35 +113,10 @@ export default function MonitoringPage() {
           )}
         </div>
 
-        {/* Audio Warning Action Bar */}
         <div className="flex items-center gap-2">
-          {lastBeepMessage && (
-            <span className="text-xs text-status-danger-text bg-status-danger-bg border border-status-danger-border px-2 py-1 rounded animate-pulse flex items-center gap-1">
-              <BellRing size={12} /> {lastBeepMessage}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={toggleMute}
-            className={`text-xs px-2.5 py-1.5 rounded border flex items-center gap-1.5 font-medium transition-colors cursor-pointer ${
-              audioMuted
-                ? 'bg-status-neutral-bg border-border text-text-muted hover:text-text-primary'
-                : 'bg-status-success-bg border-status-success-border text-status-success-text hover:bg-status-success-bg/80'
-            }`}
-            title={audioMuted ? 'Driver audio buzzer is muted' : 'Driver audio buzzer is active'}
-          >
-            {audioMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-            {audioMuted ? 'Buzzer Muted' : 'In-Cab Buzzer Active'}
-          </button>
-          <button
-            type="button"
-            onClick={handleTestBeep}
-            className="text-xs px-2.5 py-1.5 rounded border border-border bg-surface-inset hover:bg-surface text-text-primary font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Test driver warning speaker tone"
-          >
-            <BellRing size={13} className="text-brand-blue" />
-            Test Beep
-          </button>
+          <span className="text-xs px-2.5 py-1.5 rounded border border-border bg-surface-inset text-text-muted flex items-center gap-1.5">
+            <VolumeX size={13} /> Manager audio disabled · driver/Android only
+          </span>
         </div>
       </div>
 
