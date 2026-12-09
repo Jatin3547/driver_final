@@ -314,3 +314,14 @@ still preferring stored coordinates. It displays the destination without GPS,
 requests an OSRM road route only when a genuine current fix exists, and keeps
 live marker updates incremental. No coordinates are fabricated or persisted by
 the fallback.
+## Navigation and traffic audit (December 2026)
+
+The existing OSRM route is now requested with road geometry, route distance,
+duration, alternatives, and maneuver steps. Rerouting is throttled to one
+request per 10 seconds and is disabled for stale/disconnected fixes. The map
+draws the planned route in blue and the UI reports ordinary OSRM ETA separately
+from live traffic. Traffic is explicitly unavailable until an operator supplies
+the server-side `TOMTOM_API_KEY`; no random congestion or traffic-aware ETA is
+shown. TomTom's official SDK documentation describes live traffic as provider-
+dependent and its traffic APIs/SDK components as preview in the referenced
+versions, so no paid service or key was enabled in this change.

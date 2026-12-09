@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { getTripGPSRoute, getVehicleLocations } from '@/services/api/gpsService';
 import { getTrips } from '@/services/api/tripService';
@@ -13,6 +13,9 @@ import { timeAgo } from '@/utils/formatDate';
 import { USE_MOCK_DATA } from '@/services/config';
 import type { VehicleLocation } from '@/types';
 import type { Trip } from '@/types/trip';
+
+type RouteStep = { distance: number; name?: string; maneuver?: { instruction?: string; type?: string; modifier?: string } };
+type RouteResult = { distance: number; duration: number; geometry?: { coordinates: [number, number][] }; legs?: Array<{ steps?: RouteStep[] }> };
 
 function currentGPSStatus(point: VehicleLocation, trip: Trip | undefined, now: number) {
   if (point.gpsStatus === 'stopped' || (trip && (trip.status !== 'in-progress'
@@ -91,14 +94,25 @@ export default function GpsTrackingPage() {
   );
   const route = (history ?? []).filter((point) => point.tripId === routeTrip);
   const [plannedRoute, setPlannedRoute] = useState<[number, number][]>([]);
+  const [routeResult, setRouteResult] = useState<RouteResult | undefined>();
+  const routeRequestedAt = useRef(0);
   useEffect(() => {
     const point = selectedPoint;
-    if (!point || !effectiveDestination) { setPlannedRoute([]); return; }
+    if (!point || !effectiveDestination || point.gpsStatus === 'stale' || point.gpsStatus === 'stopped') { setPlannedRoute([]); setRouteResult(undefined); return; }
+    if (Date.now() - routeRequestedAt.current < 10000) return;
+    routeRequestedAt.current = Date.now();
     const controller = new AbortController();
-    fetch(`https://router.project-osrm.org/route/v1/driving/${point.lng},${point.lat};${effectiveDestination[1]},${effectiveDestination[0]}?overview=full&geometries=geojson`, { signal: controller.signal })
-      .then((response) => response.ok ? response.json() : null).then((payload) => setPlannedRoute(payload?.routes?.[0]?.geometry?.coordinates?.map(([lng, lat]: [number, number]) => [lat, lng]) ?? [])).catch(() => setPlannedRoute([]));
+    fetch(`https://router.project-osrm.org/route/v1/driving/${point.lng},${point.lat};${effectiveDestination[1]},${effectiveDestination[0]}?overview=full&geometries=geojson&steps=true&alternatives=true`, { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        const result = payload?.routes?.[0] as RouteResult | undefined;
+        setRouteResult(result);
+        setPlannedRoute(result?.geometry?.coordinates?.map(([lng, lat]) => [lat, lng]) ?? []);
+      }).catch(() => { setPlannedRoute([]); setRouteResult(undefined); });
     return () => controller.abort();
   }, [selectedPoint?.timestamp, selectedTrip?.id, effectiveDestination?.[0], effectiveDestination?.[1]]);
+  const nextStep = routeResult?.legs?.[0]?.steps?.[0];
+  const eta = routeResult ? new Date(Date.now() + routeResult.duration * 1000) : undefined;
   const vehicleById = new Map((vehicles ?? []).map((vehicle) => [vehicle.id, vehicle]));
   const driverById = new Map((drivers ?? []).map((driver) => [driver.id, driver]));
   if (!initial && status === 'loading') return <LoadingState label="Loading locations…" />;
@@ -113,6 +127,13 @@ export default function GpsTrackingPage() {
         plannedRoute={plannedRoute} />
     </Card>
     <Card>
+      <CardHeader title="Navigation" />
+      {routeResult ? <div className="mb-4 space-y-2 text-sm">
+        <div className="grid grid-cols-2 gap-3"><Info label="Remaining distance" value={`${(routeResult.distance / 1000).toFixed(1)} km`} /><Info label="Estimated arrival" value={eta?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) ?? '—'} /></div>
+        <Info label="Travel time" value={`${Math.round(routeResult.duration / 60)} min · ordinary OSRM estimate`} />
+        <Info label="Next maneuver" value={nextStep?.maneuver?.instruction ?? nextStep?.name ?? 'Continue on route'} />
+        <p className="text-xs text-text-muted">Traffic information unavailable · no traffic provider configured</p>
+      </div> : <p className="mb-4 text-sm text-text-muted">Waiting for a genuine GPS fix and route data.</p>}
       <CardHeader title="Vehicle locations" />
       {activeTrips.length > 0 && <div className="mb-3 space-y-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Ongoing trips</p>
@@ -161,5 +182,9 @@ export default function GpsTrackingPage() {
       </ul>
     </Card>
   </div>;
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return <div><p className="text-xs text-text-muted">{label}</p><p className="mt-1 font-medium text-text-primary">{value}</p></div>;
 }
 

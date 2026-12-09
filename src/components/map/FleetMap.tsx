@@ -94,7 +94,7 @@ export function FleetMap({ locations, vehicles, drivers, height = '420px', selec
         <MapSelectionController selectedLocation={selectedLocation} markerRefs={markerRefs} focusRequest={focusRequest} />
         <MapBoundsController selectedLocation={selectedLocation} destination={destination} />
         {segments.some((segment) => segment.length > 1) && <Polyline positions={segments.filter((segment) => segment.length > 1)} />}
-        {plannedRoute.length > 1 && <Polyline positions={plannedRoute} pathOptions={{ color: '#64748b', dashArray: '8 8', weight: 4 }} />}
+        {plannedRoute.length > 1 && <Polyline positions={plannedRoute} pathOptions={{ color: '#2563eb', weight: 5, opacity: 0.85 }} />}
         {destination && <CircleMarker center={destination} radius={8} pathOptions={{ color: '#dc2626', fillColor: '#fca5a5', fillOpacity: 0.9 }}><Popup>Destination</Popup></CircleMarker>}
         {locations.map((loc) => {
           const vehicle = vehicleById.get(loc.vehicleId);

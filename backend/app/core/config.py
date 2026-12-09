@@ -44,6 +44,9 @@ class Settings(_BaseSettings):
     # Exact IPv4 addresses authorized for Tailscale/CGNAT DroidCam devices.
     # Comma-separated; never authorize the whole 100.64.0.0/10 range.
     droidcam_trusted_hosts: str = ""
+    # Optional server-side traffic provider credential. Leave empty to keep
+    # ordinary OSRM routing and explicitly report traffic as unavailable.
+    tomtom_api_key: str = ""
     ai_event_cooldown_seconds: int = 30  # min gap between incidents of the same type for the same driver
 
     # Computer Vision Thresholds and Durations
