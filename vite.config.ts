@@ -29,6 +29,21 @@ export default defineConfig(({ mode }) => {
     strictPort: true,
     allowedHosts: ['localhost', '.ts.net', ...(env.FLEETGUARD_ALLOWED_HOSTS || '').split(',').map((host) => host.trim()).filter(Boolean)],
     fs: { deny: ['.env', '.env.*', '*.{crt,pem,key}', '**/.git/**', '**/backend/**', '**/certs.local/**'] },
+    // Backend runtime output is intentionally outside the frontend module
+    // graph. Ignoring it prevents SQLite WAL files, evidence recordings,
+    // logs, Python caches, and Android build output from triggering Vite HMR
+    // reloads while preserving normal source-code hot reload under src/.
+    watch: {
+      ignored: [
+        '**/backend/**',
+        '**/android-gps-tracker/**',
+        '**/dist/**',
+        '**/.gradle/**',
+        '**/*.db', '**/*.db-*', '**/*.sqlite*',
+        '**/*.mp4', '**/*.webm', '**/*.jpg', '**/*.jpeg',
+        '**/*.log', '**/__pycache__/**', '**/*.pyc',
+      ],
+    },
     proxy: {
       '/api': {
         target: env.FLEETGUARD_PROXY_TARGET || 'http://127.0.0.1:8000',
