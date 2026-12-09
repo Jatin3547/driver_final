@@ -266,3 +266,16 @@ buffer through the common incident recorder; no second camera connection or
 Webcam substitution is introduced. Automated recorder tests pass, but a real
 phone trip is still required to verify the physical DroidCam MP4, playback,
 and post-event timing on the deployed device.
+## Live GPS configuration verification (December 2026)
+
+The local backend configuration was changed from `GPS_MODE=simulation` to
+`GPS_MODE=live`. The previous listener was an older Uvicorn process that had
+already loaded simulation mode; it was identified by its FleetGuard Uvicorn
+command line, stopped, and restarted through `start_backend.bat`. Startup then
+reported `AI_MODE=live GPS_MODE=live`, and `/api/health` returned HTTP 200.
+
+After restart, no newer simulation rows were generated. Existing simulation
+history was preserved. The database contains older live `receiver=device`
+records for Webcam trips, but no current mobile (`receiver=mobile`) record;
+physical Android pairing and movement are still required to produce that
+runtime evidence.
