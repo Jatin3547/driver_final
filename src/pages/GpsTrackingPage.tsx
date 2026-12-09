@@ -47,6 +47,12 @@ export default function GpsTrackingPage() {
     if (now - receivedAt < 25000) records.set(trip.id, trip);
   }
   const activeTrips = Array.from(records.values()).filter((trip) => trip.status === 'in-progress');
+  const firstActiveTripId = activeTrips[0]?.id;
+  const firstActiveVehicleId = activeTrips[0]?.vehicleId;
+  useEffect(() => {
+    if (selection || !firstActiveTripId || !firstActiveVehicleId) return;
+    setSelection({ vehicle: firstActiveVehicleId, trip: firstActiveTripId });
+  }, [selection, firstActiveTripId, firstActiveVehicleId]);
   const byVehicle = new Map((initial ?? []).map((point) => [point.vehicleId, point]));
   for (const point of Object.values(locations)) {
     const snapshot = byVehicle.get(point.vehicleId);

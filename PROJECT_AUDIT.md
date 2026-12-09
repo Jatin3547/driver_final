@@ -293,3 +293,11 @@ source sends the strict mobile GPS payload, but no `receiver=mobile` row exists
 in this database, indicating that the installed phone APK has not completed a
 successful pairing/update run. Rebuild/install the Android companion before
 physical mobile verification.
+## GPS map destination and route audit (December 2026)
+
+The GPS page now selects the first ongoing trip automatically, so its stored
+destination is passed to the map even before a location fix exists. The Leaflet
+map fits the selected genuine location and destination when both are available,
+or centers on the destination alone. Vehicle markers continue to update from
+WebSocket snapshots without rebuilding or reloading the page. No route or
+coordinate is fabricated when either endpoint is unavailable.

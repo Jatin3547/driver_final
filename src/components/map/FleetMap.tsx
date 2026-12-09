@@ -26,6 +26,22 @@ interface MapSelectionProps {
   markerRefs: { current: Map<string, LeafletMarker> };
 }
 
+function MapBoundsController({ selectedLocation, destination }: { selectedLocation?: VehicleLocation; destination?: [number, number] }) {
+  const map = useMap();
+  const fittedKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!destination) return;
+    const key = `${selectedLocation?.vehicleId ?? 'destination'}:${destination[0]}:${destination[1]}`;
+    if (fittedKey.current === key) return;
+    fittedKey.current = key;
+    if (selectedLocation) map.fitBounds([[selectedLocation.lat, selectedLocation.lng], destination], { padding: [32, 32], maxZoom: 15 });
+    else map.setView(destination, 13);
+  }, [selectedLocation, destination, map]);
+
+  return null;
+}
+
 function MapSelectionController({ selectedLocation, markerRefs, focusRequest }: MapSelectionProps) {
   const map = useMap();
   const focused = useRef<string | null>(null);
@@ -76,6 +92,7 @@ export function FleetMap({ locations, vehicles, drivers, height = '420px', selec
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <MapSelectionController selectedLocation={selectedLocation} markerRefs={markerRefs} focusRequest={focusRequest} />
+        <MapBoundsController selectedLocation={selectedLocation} destination={destination} />
         {segments.some((segment) => segment.length > 1) && <Polyline positions={segments.filter((segment) => segment.length > 1)} />}
         {plannedRoute.length > 1 && <Polyline positions={plannedRoute} pathOptions={{ color: '#64748b', dashArray: '8 8', weight: 4 }} />}
         {destination && <CircleMarker center={destination} radius={8} pathOptions={{ color: '#dc2626', fillColor: '#fca5a5', fillOpacity: 0.9 }}><Popup>Destination</Popup></CircleMarker>}
