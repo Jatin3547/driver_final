@@ -47,6 +47,7 @@ export default function DriverDashboardPage() {
     return () => window.clearInterval(timer);
   }, []);
   const monitoring = sessionMonitoring ?? fetchedMonitoring;
+  const approved = driver?.approvalStatus !== 'pending' && driver?.approvalStatus !== 'rejected' && driver?.status !== 'suspended';
 
   // These endpoints are scoped by the backend to the signed-in driver. A modest
   // polling interval keeps the dashboard current while avoiding fleet-wide queries.
@@ -107,6 +108,7 @@ export default function DriverDashboardPage() {
           <h2 className="text-lg font-semibold text-text-primary">Welcome back, {driver.name}</h2>
         </div>
       </div>
+      {!approved && <Card><p className="text-sm font-medium text-status-warning-text">{driver.approvalStatus === 'rejected' ? 'Your registration was rejected.' : driver.status === 'suspended' ? 'Your driver account is suspended.' : 'Your driver account is pending fleet manager approval.'}</p><p className="mt-1 text-xs text-text-muted">Trips, camera monitoring and GPS tracking will become available after approval.</p></Card>}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Metric icon={Route} label="Current trip" value={activeTrip ? 'In progress' : 'No active trip'} detail={activeTrip?.startLocation ?? 'Ready for your next trip'} tone={activeTrip ? 'blue' : 'neutral'} />
@@ -117,7 +119,7 @@ export default function DriverDashboardPage() {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <DriverCameraPanel trip={activeTrip} driverId={driver.id} onMonitoringUpdate={setSessionMonitoring} onSafetyEvents={(events) => { setLatestSafetyEvent(events[0]); refreshIncidents(); }} />
+          {approved && <DriverCameraPanel trip={activeTrip} driverId={driver.id} onMonitoringUpdate={setSessionMonitoring} onSafetyEvents={(events) => { setLatestSafetyEvent(events[0]); refreshIncidents(); }} />}
           <Card>
             <CardHeader title="Live driving signals" subtitle={monitoring ? `${monitoring.source === 'live' || monitoring.source === 'browser_live' ? 'Live AI' : monitoring.source === 'simulation' ? 'Monitoring simulation' : 'Camera session stopped'} · Updated ${formatDateTime(monitoring.lastUpdated)}` : 'Waiting for an assigned vehicle monitoring feed'} action={<Activity size={17} className="text-brand-blue" />} />
             {monitoring ? <>
@@ -141,9 +143,9 @@ export default function DriverDashboardPage() {
 
         <div className="space-y-6">
           <DriverProfilePanel driver={driver} vehicle={vehicle ?? undefined} />
-          <DriverLocationControl activeTrip={activeTrip} vehicleId={vehicle?.id} location={position}
-            onLocation={setLiveLocation} onTripChanged={() => { refreshTrips(); refreshLocation(); }} />
-          <NavigationPanel trip={activeTrip} location={position} vehicle={vehicle ?? undefined} monitoring={monitoring} driverMode />
+          {approved && <DriverLocationControl activeTrip={activeTrip} vehicleId={vehicle?.id} location={position}
+            onLocation={setLiveLocation} onTripChanged={() => { refreshTrips(); refreshLocation(); }} />}
+          {approved && <NavigationPanel trip={activeTrip} location={position} vehicle={vehicle ?? undefined} monitoring={monitoring} driverMode />}
           <Card>
             <CardHeader title="Assigned vehicle GPS" action={<MapPin size={16} className="text-brand-blue" />} />
             {position ? <div className="grid grid-cols-2 gap-4 text-sm">

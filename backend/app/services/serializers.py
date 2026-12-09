@@ -35,6 +35,14 @@ def driver_to_dict(d: Driver) -> dict:
         "totalTrips": d.total_trips,
         "totalDistanceKm": d.total_distance_km,
         "incidentCount": d.incident_count,
+        "dateOfBirth": d.date_of_birth.isoformat() if d.date_of_birth else None,
+        "licenseExpiry": d.license_expiry.isoformat() if d.license_expiry else None,
+        "drivingExperienceYears": d.driving_experience_years,
+        "address": d.address,
+        "emergencyContactName": d.emergency_contact_name,
+        "emergencyContactPhone": d.emergency_contact_phone,
+        "approvalStatus": getattr(d, "approval_status", None) or "approved",
+        "approvalReason": getattr(d, "approval_reason", None),
     }
 
 

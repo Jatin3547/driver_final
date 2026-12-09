@@ -103,6 +103,17 @@ export async function register(email: string, password: string, fullName: string
   return res.json() as Promise<AuthUser>;
 }
 
+export async function registerDriver(payload: Record<string, unknown>): Promise<AuthUser> {
+  const res = await fetch(`${API_BASE_URL}/auth/register-driver`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(responseMessage(detail, `Registration failed (${res.status})`));
+  }
+  return res.json() as Promise<AuthUser>;
+}
+
 export async function fetchCurrentUser(token: string): Promise<AuthUser> {
   const res = await fetchWithTimeout(`${API_BASE_URL}/auth/me`, {
     headers: { Authorization: `Bearer ${token}` },

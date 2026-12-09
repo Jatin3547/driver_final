@@ -17,3 +17,7 @@ export async function getMyDriverProfile(): Promise<Driver> {
   if (USE_MOCK_DATA) return mockDelay(mockDrivers[0]);
   return apiClient.get<Driver>('/auth/me/driver-profile');
 }
+
+export async function updateDriverApproval(id: string, decision: 'approve' | 'reject' | 'suspend' | 'reactivate', reason?: string): Promise<Driver> {
+  return apiClient.patch<Driver>(`/drivers/${id}/approval?decision=${decision}${reason ? `&reason=${encodeURIComponent(reason)}` : ''}`, {});
+}

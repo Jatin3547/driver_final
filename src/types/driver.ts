@@ -1,4 +1,4 @@
-export type DriverStatus = 'active' | 'on-trip' | 'off-duty' | 'suspended';
+export type DriverStatus = 'active' | 'on-trip' | 'off-duty' | 'suspended' | 'pending';
 
 export interface Driver {
   id: string;
@@ -14,4 +14,5 @@ export interface Driver {
   totalTrips: number;
   totalDistanceKm: number;
   incidentCount: number;
+  approvalStatus?: 'pending' | 'approved' | 'rejected';
 }

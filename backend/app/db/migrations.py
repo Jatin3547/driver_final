@@ -35,6 +35,16 @@ MIGRATION_SCHEMA: dict[str, list[tuple[str, str, bool, bool]]] = {
     "drivers": [
         # Links a driver record to a User account (for driver-role login)
         ("user_id", "VARCHAR", True, True),
+        ("date_of_birth", "DATE", True, False),
+        ("license_expiry", "DATE", True, False),
+        ("driving_experience_years", "INTEGER", True, False),
+        ("address", "VARCHAR", True, False),
+        ("emergency_contact_name", "VARCHAR", True, False),
+        ("emergency_contact_phone", "VARCHAR", True, False),
+        ("approval_status", "VARCHAR", True, True),
+        ("approval_reason", "VARCHAR", True, False),
+        ("approved_at", "DATETIME", True, False),
+        ("approved_by", "VARCHAR", True, False),
     ],
     "safety_events": [
         ("model_confidence", "FLOAT", True, False),

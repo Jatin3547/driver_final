@@ -183,6 +183,8 @@ def _start_trip(db: Session, driver: Driver, vehicle: Vehicle, start_location: s
 
 @router.post("/my-trips/start", response_model=TripOut, status_code=201)
 async def start_my_trip(payload: DriverTripStart | None = None, db: Session = Depends(get_db), driver: Driver = Depends(get_current_driver)):
+    if getattr(driver, "approval_status", None) not in (None, "approved") or driver.status == "suspended":
+        raise HTTPException(403, "Your driver account is pending approval or suspended.")
     vehicle = db.get(Vehicle, driver.assigned_vehicle_id) if driver.assigned_vehicle_id else None
     if vehicle is None:
         raise HTTPException(409, "No vehicle assigned. Contact your fleet manager.")

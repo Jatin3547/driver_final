@@ -8,6 +8,7 @@ Driver-role users can only fetch their own driver record via GET /{driver_code}
 (/api/drivers) is manager-only.
 """
 
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,22 @@ from app.models import Driver, User
 from app.services.serializers import driver_to_dict
 
 router = APIRouter()
+
+
+@router.patch("/{driver_code}/approval")
+def update_driver_approval(driver_code: str, decision: str, reason: str | None = None, db: Session = Depends(get_db), admin: User = Depends(require_fleet_admin)):
+    if decision not in {"approve", "reject", "suspend", "reactivate"}:
+        raise HTTPException(status_code=422, detail="Unsupported approval decision")
+    driver = db.query(Driver).filter(Driver.code == driver_code).first()
+    if not driver:
+        raise HTTPException(status_code=404, detail="Driver not found")
+    if decision == "approve": driver.approval_status, driver.status, driver.approval_reason = "approved", "off-duty", None
+    elif decision == "reject": driver.approval_status, driver.status, driver.approval_reason = "rejected", "suspended", (reason or "Registration rejected")[:300]
+    elif decision == "suspend": driver.approval_status, driver.status = "approved", "suspended"
+    else: driver.approval_status, driver.status = "approved", "off-duty"
+    driver.approved_at, driver.approved_by = datetime.now(timezone.utc), admin.id
+    db.commit(); db.refresh(driver)
+    return driver_to_dict(driver)
 
 
 @router.get("")

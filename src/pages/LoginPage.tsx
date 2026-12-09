@@ -223,6 +223,7 @@ export default function LoginPage() {
               </div>
             )}
           </form>
+          {!isManager && <button type="button" onClick={() => navigate('/register')} className="mt-4 w-full text-xs text-brand-blue hover:underline">Create a driver account</button>}
         </div>
 
         <p className="text-center text-xs text-text-muted mt-5">

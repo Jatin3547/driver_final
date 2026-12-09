@@ -16,6 +16,8 @@ GET  /me/driver-profile  – get the Driver record linked to the logged-in
                            driver-role user (403 if not a driver)
 """
 
+from datetime import date, datetime, timezone
+import re
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -23,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import MANAGER_ROLES, get_current_driver, get_current_user, get_db
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import Driver, User
-from app.schemas.auth import Token, UserOut, UserRegister
+from app.schemas.auth import DriverRegister, Token, UserOut, UserRegister
 from app.services.serializers import driver_to_dict
 
 router = APIRouter()
@@ -58,6 +60,42 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         role="registered",
     )
     db.add(user)
+    db.commit()
+    db.refresh(user)
+    return _user_to_out(user, db)
+
+
+@router.post("/register-driver", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def register_driver(payload: DriverRegister, db: Session = Depends(get_db)):
+    """Public registration: atomically creates only a pending driver account/profile."""
+    if not payload.policy_agreed:
+        raise HTTPException(status_code=422, detail="You must agree to the fleet safety and location policies")
+    if payload.date_of_birth >= date.today():
+        raise HTTPException(status_code=422, detail="Enter a valid date of birth")
+    age = (date.today() - payload.date_of_birth).days / 365.2425
+    if age < 18:
+        raise HTTPException(status_code=422, detail="Drivers must be at least 18 years old")
+    if payload.license_expiry <= date.today():
+        raise HTTPException(status_code=422, detail="Driving licence must not be expired")
+    if not re.fullmatch(r"[+0-9() .-]{7,30}", payload.phone):
+        raise HTTPException(status_code=422, detail="Enter a valid mobile number")
+    email = str(payload.email).strip().lower()
+    license_number = payload.license_number.strip().upper()
+    if db.query(User).filter(User.email == email).first() or db.query(Driver).filter(Driver.email == email).first():
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    if db.query(Driver).filter(Driver.license_number == license_number).first():
+        raise HTTPException(status_code=409, detail="This driving licence is already registered")
+    if db.query(Driver).filter(Driver.phone == payload.phone.strip()).first():
+        raise HTTPException(status_code=409, detail="This mobile number is already registered")
+    existing_codes = {row[0] for row in db.query(Driver.code).all()}
+    n = 1
+    while f"DRV-{n:03d}" in existing_codes:
+        n += 1
+    user = User(email=email, hashed_password=hash_password(payload.password), full_name=f"{payload.first_name.strip()} {payload.last_name.strip()}", role="driver", is_active=True)
+    db.add(user)
+    db.flush()
+    driver = Driver(code=f"DRV-{n:03d}", name=user.full_name, license_number=license_number, phone=payload.phone.strip(), email=email, status="off-duty", approval_status="pending", date_of_birth=payload.date_of_birth, license_expiry=payload.license_expiry, driving_experience_years=payload.driving_experience_years, address=payload.address.strip() if payload.address else None, emergency_contact_name=payload.emergency_contact_name.strip() if payload.emergency_contact_name else None, emergency_contact_phone=payload.emergency_contact_phone.strip() if payload.emergency_contact_phone else None, joined_date=date.today(), safety_score=0, total_trips=0, total_distance_km=0, incident_count=0, user_id=user.id)
+    db.add(driver)
     db.commit()
     db.refresh(user)
     return _user_to_out(user, db)

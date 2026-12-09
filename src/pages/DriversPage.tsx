@@ -12,6 +12,7 @@ const STATUS_OPTIONS = [
   { value: 'on-trip', label: 'On trip' },
   { value: 'off-duty', label: 'Off duty' },
   { value: 'suspended', label: 'Suspended' },
+  { value: 'pending', label: 'Pending approval' },
 ];
 
 export default function DriversPage() {
@@ -27,7 +28,7 @@ export default function DriversPage() {
         d.name.toLowerCase().includes(query.toLowerCase()) ||
         d.licenseNumber.toLowerCase().includes(query.toLowerCase()) ||
         d.id.toLowerCase().includes(query.toLowerCase());
-      const matchesStatus = statusFilter === 'all' || d.status === statusFilter;
+      const matchesStatus = statusFilter === 'all' || (statusFilter === 'pending' ? d.approvalStatus === 'pending' : d.status === statusFilter);
       return matchesQuery && matchesStatus;
     });
   }, [drivers, query, statusFilter]);

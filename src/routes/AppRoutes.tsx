@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { homePathForRole } from '@/utils/roles';
 
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
+const DriverRegistrationPage = lazy(() => import('@/pages/DriverRegistrationPage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const DriverDashboardPage = lazy(() => import('@/pages/DriverDashboardPage'));
 const DriversPage = lazy(() => import('@/pages/DriversPage'));
@@ -35,6 +36,7 @@ export function AppRoutes() {
     <Suspense fallback={<LoadingState label="Loading page…" />}>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<DriverRegistrationPage />} />
       <Route path="/mobile-gps" element={<MobileGpsPage />} />
 
       {/* Shared layout (auth required for all) */}

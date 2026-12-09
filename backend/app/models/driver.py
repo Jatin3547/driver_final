@@ -1,7 +1,7 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import Date, Float, ForeignKey, Integer, String
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -26,6 +26,16 @@ class Driver(Base):
     total_trips: Mapped[int] = mapped_column(Integer, default=0)
     total_distance_km: Mapped[float] = mapped_column(Float, default=0)
     incident_count: Mapped[int] = mapped_column(Integer, default=0)
+    date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
+    license_expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
+    driving_experience_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    address: Mapped[str | None] = mapped_column(String, nullable=True)
+    emergency_contact_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    emergency_contact_phone: Mapped[str | None] = mapped_column(String, nullable=True)
+    approval_status: Mapped[str] = mapped_column(String, default="approved")
+    approval_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # Optional link to a User account (populated for driver-role users)
     user_id: Mapped[str | None] = mapped_column(
