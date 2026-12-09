@@ -279,3 +279,17 @@ history was preserved. The database contains older live `receiver=device`
 records for Webcam trips, but no current mobile (`receiver=mobile`) record;
 physical Android pairing and movement are still required to produce that
 runtime evidence.
+## Ongoing-trip visibility audit (December 2026)
+
+The manager GPS page previously built its map/list entirely from location
+records. An in-progress trip with no accepted GPS fix was therefore invisible,
+even though `/api/trips` returned it. The page now renders active trips from
+the trip response independently and labels them Waiting for GPS until a genuine
+location arrives; WebSocket GPS updates still replace the vehicle snapshot
+without a page reload.
+
+The Android grant is trip-scoped and independent of browser logout. The current
+source sends the strict mobile GPS payload, but no `receiver=mobile` row exists
+in this database, indicating that the installed phone APK has not completed a
+successful pairing/update run. Rebuild/install the Android companion before
+physical mobile verification.

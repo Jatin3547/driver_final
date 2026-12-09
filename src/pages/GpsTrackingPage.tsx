@@ -46,6 +46,7 @@ export default function GpsTrackingPage() {
   for (const { trip, receivedAt } of Object.values(tripChanges)) {
     if (now - receivedAt < 25000) records.set(trip.id, trip);
   }
+  const activeTrips = Array.from(records.values()).filter((trip) => trip.status === 'in-progress');
   const byVehicle = new Map((initial ?? []).map((point) => [point.vehicleId, point]));
   for (const point of Object.values(locations)) {
     const snapshot = byVehicle.get(point.vehicleId);
@@ -90,6 +91,20 @@ export default function GpsTrackingPage() {
     </Card>
     <Card>
       <CardHeader title="Vehicle locations" />
+      {activeTrips.length > 0 && <div className="mb-3 space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Ongoing trips</p>
+        {activeTrips.map((trip) => {
+          const point = byVehicle.get(trip.vehicleId);
+          const selected = selection?.trip === trip.id;
+          return <button key={trip.id} type="button" className={`w-full rounded border p-2 text-left ${selected ? 'border-primary bg-primary/5' : 'border-border'}`}
+            aria-pressed={selected} onClick={() => { setSelection({ vehicle: trip.vehicleId, trip: trip.id }); setFocusRequest((n) => n + 1); }}>
+            <div className="flex flex-wrap items-center justify-between gap-1"><strong>{trip.vehiclePlate ?? trip.vehicleCode ?? trip.vehicleId}</strong>
+              <Badge label={point ? (point.gpsStatus === 'live' ? 'LIVE GPS' : point.gpsStatus === 'stale' ? 'Stale GPS' : 'GPS status') : 'Waiting for GPS'} tone={point?.gpsStatus === 'live' ? 'success' : 'neutral'} /></div>
+            <p className="text-xs text-text-secondary">{trip.driverName ?? trip.driverCode ?? trip.driverId} · {trip.cameraMode === 'droidcam' ? 'DroidCam' : trip.cameraMode === 'webcam' ? 'Webcam' : 'Camera unknown'} · {trip.gpsSource === 'mobile' ? 'Mobile GPS' : trip.gpsSource === 'device' ? 'Laptop GPS' : trip.gpsSource ?? 'GPS not selected'}</p>
+            <p className="text-xs text-text-muted">Started {timeAgo(trip.startTime)}{point ? ` · Last fix ${timeAgo(point.timestamp)}` : ' · No accepted location yet'}{trip.endLocation ? ` · → ${trip.endLocation}` : ''}</p>
+          </button>;
+        })}
+      </div>}
       {availableTrips.length > 0 && <div className="mb-3">
         <label htmlFor="gps-trip" className="block text-sm font-medium">Trip route</label>
         <select id="gps-trip" value={routeTrip ?? ''} onChange={(event) => setSelection({ vehicle: selection!.vehicle, trip: event.target.value })}
