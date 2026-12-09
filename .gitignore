@@ -1,0 +1,52 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Environment files
+.env
+.env*.local
+backend/.env
+
+# Database backups and scratch files
+*.bak
+*.bak_*
+*.db.bak*
+backend/*.db
+backend/*.pt
+backend/*.task
+
+# Android toolchain and generated build output
+.android-tools/
+android-gps-tracker/.gradle-home/
+android-gps-tracker/.gradle/
+android-gps-tracker/local.properties
+android-gps-tracker/app/build/
+tools/*.log
+tools/tailscale-status*.txt
+tools/tailscale-serve*.txt
+
+*.backup*
+*.backup_*
+# Large local installers are kept on disk but are not committed to GitHub.
+tools/tailscale-setup-*.msi

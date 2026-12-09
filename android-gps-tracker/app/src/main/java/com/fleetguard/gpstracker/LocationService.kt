@@ -1,0 +1,60 @@
+package com.fleetguard.gpstracker
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import com.google.android.gms.location.*
+import kotlinx.coroutines.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class LocationService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val client = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
+    private lateinit var fused: FusedLocationProviderClient
+    private var callback: LocationCallback? = null
+    private var backend = ""
+    private var grant = ""
+    override fun onCreate() { super.onCreate(); fused = LocationServices.getFusedLocationProviderClient(this); createChannel(); startForeground(7, notification("Pairing FleetGuard GPS")) }
+    override fun onStartCommand(intent: Intent?, flags: Int, id: Int): Int {
+        backend = intent?.getStringExtra("backend") ?: backend
+        val code = intent?.getStringExtra("code")
+        if (code != null) scope.launch { claim(code) } else if (grant.isNotEmpty()) requestLocations()
+        return START_NOT_STICKY
+    }
+    private suspend fun claim(code: String) {
+        try {
+            val body = JSONObject().put("code", code).toString().toRequestBody("application/json".toMediaType())
+            val response = client.newCall(Request.Builder().url("$backend/api/gps/mobile/native-claim").post(body).build()).execute()
+            if (!response.isSuccessful) throw IllegalStateException("Pairing rejected (${response.code})")
+            grant = JSONObject(response.body?.string() ?: "{}").getString("grant")
+            getSystemService(NotificationManager::class.java).notify(7, notification("FleetGuard GPS active"))
+            withContext(Dispatchers.Main) { requestLocations() }
+        } catch (error: Exception) { getSystemService(NotificationManager::class.java).notify(7, notification("FleetGuard GPS disconnected")) }
+    }
+    private fun requestLocations() {
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 4000L).setMinUpdateIntervalMillis(3000L).setWaitForAccurateLocation(false).build()
+        callback?.let { fused.removeLocationUpdates(it) }
+        callback = object : LocationCallback() { override fun onLocationResult(result: LocationResult) { result.locations.forEach { send(it) } } }
+        fused.requestLocationUpdates(request, callback!!, mainLooper)
+    }
+    private fun send(location: android.location.Location) { scope.launch {
+        try {
+            val json = JSONObject().put("lat", location.latitude).put("lng", location.longitude).put("accuracyM", location.accuracy).put("timestamp", java.time.Instant.ofEpochMilli(location.time).toString())
+            if (location.hasSpeed()) json.put("speedKmh", location.speed * 3.6) else json.put("speedKmh", JSONObject.NULL)
+            if (location.hasBearing()) json.put("heading", location.bearing) else json.put("heading", JSONObject.NULL)
+            client.newCall(Request.Builder().url("$backend/api/gps/mobile/location").header("X-GPS-Grant", grant).post(json.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { if (!it.isSuccessful) stopSelf() }
+        } catch (_: Exception) { }
+    } }
+    override fun onDestroy() { callback?.let { fused.removeLocationUpdates(it) }; scope.cancel(); super.onDestroy() }
+    override fun onBind(intent: Intent?): IBinder? = null
+    private fun createChannel() { getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("gps", "FleetGuard GPS", NotificationManager.IMPORTANCE_LOW)) }
+    private fun notification(text: String): Notification = Notification.Builder(this, "gps").setContentTitle("FleetGuard GPS Tracker").setContentText(text).setSmallIcon(android.R.drawable.ic_menu_mylocation).setOngoing(true).build()
+}
