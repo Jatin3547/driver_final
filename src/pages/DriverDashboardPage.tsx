@@ -36,6 +36,7 @@ export default function DriverDashboardPage() {
   const [sessionMonitoring, setSessionMonitoring] = useState<DriverMonitoringStatus>();
   const [latestSafetyEvent, setLatestSafetyEvent] = useState<MonitoringEvent>();
   const [liveLocation, setLiveLocation] = useState<VehicleLocation>();
+  const activeTrip = trips?.find((trip) => trip.status === 'in-progress');
   useEffect(() => {
     const timer = window.setInterval(() => {
       setLiveLocation((current) => current && Date.now() - new Date(current.timestamp).getTime() > current.staleAfterSeconds * 1000
@@ -74,16 +75,19 @@ export default function DriverDashboardPage() {
     return () => stopContinuousAlarm();
   }, [monitoring]);
 
-  if (status === 'loading') return <LoadingState label="Loading your dashboard…" />;
-  if (status === 'error') return <ErrorState message={error ?? 'Unable to load driver profile'} onRetry={refetch} />;
-  if (!driver) return <ErrorState message="No driver profile is linked to this account." onRetry={refetch} />;
-
-  const activeTrip = trips?.find((trip) => trip.status === 'in-progress');
+  // Keep the backend-owned DroidCam trip marker synchronized even while the
+  // dashboard is loading or recovering the active trip. This hook must remain
+  // above the render guards so every render executes hooks in the same order.
   useEffect(() => {
     const key = 'fleetguard:active-droidcam-trip';
     if (activeTrip?.cameraMode === 'droidcam') localStorage.setItem(key, activeTrip.id);
     else localStorage.removeItem(key);
   }, [activeTrip?.id, activeTrip?.cameraMode]);
+
+  if (status === 'loading') return <LoadingState label="Loading your dashboard…" />;
+  if (status === 'error') return <ErrorState message={error ?? 'Unable to load driver profile'} onRetry={refetch} />;
+  if (!driver) return <ErrorState message="No driver profile is linked to this account." onRetry={refetch} />;
+
   const position = liveLocation && (!location || Date.parse(liveLocation.timestamp) > Date.parse(location.timestamp))
     ? liveLocation : location;
   const tripColumns: TableColumn<Trip>[] = [
