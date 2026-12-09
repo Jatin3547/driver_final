@@ -104,12 +104,15 @@ export async function register(email: string, password: string, fullName: string
 }
 
 export async function registerDriver(payload: Record<string, unknown>): Promise<AuthUser> {
-  const res = await fetch(`${API_BASE_URL}/auth/register-driver`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-  });
+  const endpoint = `${API_BASE_URL.replace(/\/+$/, '')}/auth/register-driver`;
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload),
+  }, 'Registration timed out while waiting for the FleetGuard backend.');
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({}));
-    throw new Error(responseMessage(detail, `Registration failed (${res.status})`));
+    const raw = await res.text();
+    let detail: unknown = {};
+    try { detail = raw ? JSON.parse(raw) : {}; } catch { detail = { detail: raw }; }
+    throw new Error(responseMessage(detail, `Registration failed (${res.status}) at ${endpoint}`));
   }
   return res.json() as Promise<AuthUser>;
 }
