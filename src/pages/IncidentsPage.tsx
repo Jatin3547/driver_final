@@ -41,6 +41,7 @@ export default function IncidentsPage() {
   const [onlyWithVideo, setOnlyWithVideo] = useState(false);
   const [selected, setSelected] = useState<Incident | null>(null);
   const [page, setPage] = useState(1);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Live WebSocket updates: new incidents, deletions, or newly uploaded video evidence
   useFleetSocketEvent('incident_created', () => {
@@ -91,6 +92,7 @@ export default function IncidentsPage() {
 
   return (
     <div className="space-y-4">
+      {notice && <p role="status" className="rounded border border-status-success/30 bg-status-success/10 px-3 py-2 text-sm text-status-success-text">{notice}</p>}
       <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-semibold text-text-primary">All incidents</h2>
@@ -192,6 +194,7 @@ export default function IncidentsPage() {
             onStatusUpdated={() => refetch()}
             onDeleted={() => {
               setSelected(null);
+              setNotice('Incident and associated evidence deleted successfully.');
               refetch();
             }}
           />

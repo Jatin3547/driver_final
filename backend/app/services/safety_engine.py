@@ -89,6 +89,24 @@ def process_detection(
         db.commit()
         return result
 
+    # Keep a deleted incident from being recreated by the same continuous
+    # detection episode. SafetyEvent history is durable, so this also works
+    # after a backend restart while preserving normal cooldown behavior.
+    recent_event = (
+        db.query(SafetyEvent)
+        .filter(
+            SafetyEvent.id != event.id,
+            SafetyEvent.driver_id == driver.id,
+            SafetyEvent.event_type == detection.event_type,
+            SafetyEvent.severity == "high",
+        )
+        .order_by(SafetyEvent.timestamp.desc())
+        .first()
+    )
+    if recent_event and _aware(recent_event.timestamp) > cutoff:
+        db.commit()
+        return result
+
     label = EVENT_LABELS.get(detection.event_type, detection.event_type)
     active_trip = (
         db.query(Trip)

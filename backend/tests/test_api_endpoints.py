@@ -525,6 +525,28 @@ class TestApiIntegration(unittest.TestCase):
         finally:
             db2.close()
 
+    def test_incident_delete_requires_manager_authorization(self):
+        """Drivers cannot delete incidents, and unknown IDs do not bypass auth."""
+        res = self.client.post(
+            "/api/incidents",
+            json={
+                "driverId": "DRV-001", "vehicleId": "VEH-001",
+                "type": "distraction", "severity": "high",
+                "location": "Authorization test", "description": "isolated test record",
+            },
+            headers=self.admin_headers,
+        )
+        self.assertEqual(res.status_code, 201)
+        incident_id = res.json()["id"]
+        try:
+            driver_headers = {"Authorization": f"Bearer {_get_driver_token(self.client)}"}
+            denied = self.client.delete(f"/api/incidents/{incident_id}", headers=driver_headers)
+            self.assertEqual(denied.status_code, 403)
+            self.assertEqual(self.client.delete("/api/incidents/not-a-real-id").status_code, 401)
+            self.assertEqual(self.client.get("/api/incidents", headers=self.admin_headers).status_code, 200)
+        finally:
+            self.client.delete(f"/api/incidents/{incident_id}", headers=self.admin_headers)
+
 
 if __name__ == "__main__":
     unittest.main()

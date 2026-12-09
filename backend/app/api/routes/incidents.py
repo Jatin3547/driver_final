@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_driver, get_current_user_optional, get_db, require_fleet_admin
+from app.api.deps import get_current_driver, get_db, require_fleet_admin
 from app.models import Driver, Evidence, Incident, SafetyEvent, Trip, User, Vehicle
 from app.schemas.incident import IncidentCreate, IncidentUpdate
 from app.services.serializers import incident_to_dict
@@ -135,24 +135,11 @@ def update_incident(
 async def delete_incident(
     incident_id: str,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_current_user_optional),
+    _admin: User = Depends(require_fleet_admin),
 ):
     incident = db.query(Incident).filter(Incident.id == incident_id).first()
     if not incident:
         raise HTTPException(status_code=404, detail=f"Incident '{incident_id}' not found")
-
-    if not current_user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required to delete incidents",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if current_user.role not in ("fleet_admin", "admin", "manager"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only fleet managers and admins can delete incidents",
-        )
 
     # 1. Clean up linked evidence and physical files
     storage = get_storage_provider()
