@@ -79,6 +79,11 @@ export default function DriverDashboardPage() {
   if (!driver) return <ErrorState message="No driver profile is linked to this account." onRetry={refetch} />;
 
   const activeTrip = trips?.find((trip) => trip.status === 'in-progress');
+  useEffect(() => {
+    const key = 'fleetguard:active-droidcam-trip';
+    if (activeTrip?.cameraMode === 'droidcam') localStorage.setItem(key, activeTrip.id);
+    else localStorage.removeItem(key);
+  }, [activeTrip?.id, activeTrip?.cameraMode]);
   const position = liveLocation && (!location || Date.parse(liveLocation.timestamp) > Date.parse(location.timestamp))
     ? liveLocation : location;
   const tripColumns: TableColumn<Trip>[] = [

@@ -116,6 +116,7 @@ class LiveVisionDetector(BaseDetector):
         self._last_process_time: float = 0.0
         self._cached_detections: List[DetectionResult] = []
         self._cached_status: Dict[str, Any] = {}
+        self._cached_driver_code: Optional[str] = None
         self._last_face_bbox: Optional[Tuple[int, int, int, int]] = None
         self._last_features: Optional[Any] = None
         self._inference_lock = threading.RLock()
@@ -133,7 +134,12 @@ class LiveVisionDetector(BaseDetector):
                 logger.warning("Could not initialize PhoneDetector: %s", exc)
                 self.phone_detector = None
 
-    def _process_live_driver(self, vehicle_code: Optional[str] = None) -> Tuple[List[DetectionResult], Dict[str, Any]]:
+    def _process_live_driver(self, driver_code: str = "DRV-001", vehicle_code: Optional[str] = None) -> Tuple[List[DetectionResult], Dict[str, Any]]:
+        """Serialize MediaPipe/YOLO access shared by the loop and API reads."""
+        with self._inference_lock:
+            return self._process_live_driver_unlocked(driver_code, vehicle_code)
+
+    def _process_live_driver_unlocked(self, driver_code: str = "DRV-001", vehicle_code: Optional[str] = None) -> Tuple[List[DetectionResult], Dict[str, Any]]:
         """Processes the latest camera frame for the live driver with temporal caching."""
         if self.camera is None:
             return [], {}
@@ -142,7 +148,7 @@ class LiveVisionDetector(BaseDetector):
         # or phone-use durations.
         now = time.monotonic()
         # If analyzed within the last 150ms, reuse the result to prevent CPU lockup
-        if (now - self._last_process_time) < 0.15 and self._cached_status:
+        if (now - self._last_process_time) < 0.15 and self._cached_status and self._cached_driver_code == driver_code:
             status_copy = dict(self._cached_status)
             if vehicle_code:
                 status_copy["vehicleId"] = vehicle_code
@@ -188,7 +194,7 @@ class LiveVisionDetector(BaseDetector):
                 phone_detection = self.phone_detector._sync_predict(frame.copy(), face_bbox)
 
         detections, status_dict = self.pipeline.process_frame_features(
-            "DRV-001", features, now, phone_detection
+            driver_code, features, now, phone_detection
         )
         if vehicle_code:
             status_dict["vehicleId"] = vehicle_code
@@ -213,13 +219,12 @@ class LiveVisionDetector(BaseDetector):
         self._last_process_time = now
         self._cached_detections = detections
         self._cached_status = status_dict
+        self._cached_driver_code = driver_code
         return detections, status_dict
 
     def analyze_frame(self, driver_code: str) -> List[DetectionResult]:
         """Analyzes camera frame for the live driver and returns safety detections."""
-        if driver_code != "DRV-001":
-            return []
-        detections, _ = self._process_live_driver()
+        detections, _ = self._process_live_driver(driver_code)
         return detections
 
     def process_browser_frame(self, driver_code: str, vehicle_code: str, frame: Any) -> Tuple[List[DetectionResult], Dict[str, Any]]:
@@ -293,17 +298,7 @@ class LiveVisionDetector(BaseDetector):
 
     def get_monitoring_status(self, driver_code: str, vehicle_code: Optional[str] = None) -> Dict[str, Any]:
         """Returns structured real-time monitoring status and metrics for the frontend."""
-        if driver_code != "DRV-001":
-            from app.ai.simulator import compute_driver_status
-            base_status = compute_driver_status(driver_code)
-            return {
-                **base_status,
-                "driverId": driver_code,
-                "vehicleId": vehicle_code or "",
-                "cameraStatus": "simulated",
-                "aiHealth": "healthy",
-            }
-        _, status_dict = self._process_live_driver(vehicle_code)
+        _, status_dict = self._process_live_driver(driver_code, vehicle_code)
         return status_dict
 
     def get_latest_jpeg_frame(self) -> Optional[bytes]:

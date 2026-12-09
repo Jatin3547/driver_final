@@ -217,3 +217,29 @@ Physical webcam capture and the browser's playback and seek controls still need 
 - Configuration: `.env.example`, `backend/.env.example`, `src/services/config.ts`.
 - Tests: `backend/tests/test_evidence_paths.py`, `backend/tests/test_evidence_api.py`, `backend/tests/test_incident_recorder.py`.
 - Project documentation: `PROJECT_CONTEXT.md`, `PROJECT_AUDIT.md`, `PROJECT_STATUS_REPORT.md`.
+
+## DroidCam persistence and logout fix (December 2026)
+
+The incident-loss root cause was in server live-monitor dispatch, not SQLite
+or the safety engine. `backend/app/main.py` selected live inference targets
+with `driver.code == "DRV-001"`, while `LiveVisionDetector` also discarded
+every other driver code and always updated the `DRV-001` temporal tracker. A
+valid DroidCam stream could therefore produce preview/status data but never
+reach `process_detection` for another authorized active-trip owner. Dispatch
+now resolves the active DroidCam trip and passes its persisted driver code
+through inference, safety events, incidents, alerts, and evidence scheduling.
+
+The logout-loss root cause was lifecycle coupling in the browser UI: the
+driver page unmounted subscriptions/resources, while the manager card could
+auto-select a local camera and call `select-source`, overwriting the shared
+server camera. DroidCam is now backend-owned for the active trip. Driver
+logout leaves the trip and camera worker intact, with an explicit confirmation
+notice. Manager live cards do not auto-open or switch a camera when status is
+server-live and do not start a second browser evidence recorder. End Trip is
+the explicit lifetime boundary that completes the trip and stops the camera.
+
+The existing backend incident recorder uses the shared rolling frame buffer,
+portable evidence keys, SQLite metadata, physical MP4 validation, and manager
+notifications. No fake events or AI threshold changes were introduced. A
+physical phone logout/close-tab/end-trip run still requires the configured
+DroidCam device and remains a manual verification step.

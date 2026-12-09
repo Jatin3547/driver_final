@@ -38,6 +38,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   const logout = useCallback(() => {
+    if (localStorage.getItem('fleetguard:active-droidcam-trip')) {
+      const continueMonitoring = window.confirm(
+        'An active DroidCam trip is running. Log out and keep camera, AI, evidence, and GPS monitoring active until End Trip?'
+      );
+      if (!continueMonitoring) return;
+    }
     authService.setStoredToken(null);
     setUser(null);
   }, []);

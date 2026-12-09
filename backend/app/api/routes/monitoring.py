@@ -53,13 +53,13 @@ def monitoring_status(db: Session = Depends(get_db), _admin: User = Depends(requ
     results = []
     for driver in drivers:
         vehicle = db.query(Vehicle).filter(Vehicle.id == driver.assigned_vehicle_id).first()
-        active_trip = db.query(Trip.id).filter(
+        active_trip = db.query(Trip).filter(
             Trip.driver_id == driver.id, Trip.status == "in-progress"
         ).first()
         browser_session = browser_sessions.get(driver.id)
         browser_camera_active = bool(browser_session and browser_sessions.active(browser_session))
         if settings.ai_mode.strip().lower() == "live" and not (
-            (active_trip and db.query(Trip).filter(Trip.id == active_trip[0], Trip.camera_mode == "droidcam").first())
+            (active_trip and active_trip.camera_mode == "droidcam")
             or browser_camera_active
         ):
             status = {
@@ -72,7 +72,15 @@ def monitoring_status(db: Session = Depends(get_db), _admin: User = Depends(requ
                 "source": "none", "cameraStatus": "stopped", "aiHealth": "degraded",
             }
         else:
-            status = get_driver_status(driver.code, vehicle.code)
+            if active_trip and active_trip.camera_mode == "droidcam":
+                from app.ai.factory import active_source as current_source
+                detector = get_detector()
+                if current_source() == "live" and hasattr(detector, "get_monitoring_status"):
+                    status = detector.get_monitoring_status(driver.code, vehicle.code)
+                else:
+                    status = get_driver_status(driver.code, vehicle.code)
+            else:
+                status = get_driver_status(driver.code, vehicle.code)
         results.append(status)
     return results
 
@@ -163,6 +171,11 @@ def start_my_camera_session(driver: Driver = Depends(get_current_driver), db: Se
     vehicle = db.query(Vehicle).filter(Vehicle.id == driver.assigned_vehicle_id).first()
     if not vehicle:
         raise HTTPException(status_code=409, detail="Assigned vehicle was not found")
+    # The single server CameraManager is owned by an active DroidCam trip.
+    # Do not let a browser session pause or replace that stream while the trip
+    # is running; the trip remains independent of dashboard authentication.
+    if db.query(Trip.id).filter(Trip.status == "in-progress", Trip.camera_mode == "droidcam").first():
+        raise HTTPException(status_code=409, detail="The active DroidCam trip owns the backend camera; use End Trip before switching sources")
     existing = browser_sessions.get(driver.id)
     if existing:
         raise HTTPException(status_code=409, detail="A camera session is already active for this driver account; reconnect may resume it")
@@ -393,8 +406,10 @@ def monitoring_current_snapshot(_admin: User = Depends(require_fleet_admin)):
 
 
 @router.post("/release-camera")
-def release_camera(_admin: User = Depends(require_fleet_admin)):
+def release_camera(db: Session = Depends(get_db), _admin: User = Depends(require_fleet_admin)):
     """Explicitly releases any backend cv2 hardware capture lock so the browser can access it."""
+    if db.query(Trip.id).filter(Trip.status == "in-progress", Trip.camera_mode == "droidcam").first():
+        raise HTTPException(409, "The active DroidCam trip owns the backend camera")
     detector = get_detector()
     if detector and hasattr(detector, "camera") and hasattr(detector.camera, "release_hardware"):
         detector.camera.release_hardware()
@@ -443,11 +458,13 @@ def probe_network_camera(_admin: User = Depends(require_fleet_admin)):
 
 
 @router.post("/select-source")
-async def select_camera_source(request: Request, _admin: User = Depends(require_fleet_admin)):
+async def select_camera_source(request: Request, db: Session = Depends(get_db), _admin: User = Depends(require_fleet_admin)):
     data = await request.json()
     source_type = data.get("sourceType") or data.get("source", "")
     if source_type not in ("webcam", "browser_usb", "droidcam"):
         raise HTTPException(422, "Select Webcam or DroidCam")
+    if db.query(Trip.id).filter(Trip.status == "in-progress", Trip.camera_mode == "droidcam").first():
+        raise HTTPException(409, "The active DroidCam trip owns the backend camera")
     network_url = _network_camera_url() if source_type == "droidcam" else None
     detector = get_detector()
     if not detector or not hasattr(detector, "camera"):
@@ -492,7 +509,14 @@ def monitoring_events(db: Session = Depends(get_db), limit: int = 25, _admin: Us
     detector = get_detector()
     source = active_source()
     if source == "live":
-        drivers = [d for d in db.query(Driver).all() if d.code == "DRV-001" and d.status in _ONLINE_STATUSES and d.assigned_vehicle_id]
+        active_trip = db.query(Trip).filter(
+            Trip.status == "in-progress", Trip.camera_mode == "droidcam"
+        ).order_by(Trip.start_time.desc()).first()
+        drivers = []
+        if active_trip:
+            owner = db.query(Driver).filter(Driver.id == active_trip.driver_id).first()
+            if owner and owner.assigned_vehicle_id:
+                drivers = [owner]
     elif source == "simulation":
         drivers = [d for d in db.query(Driver).all() if d.status in _ONLINE_STATUSES and d.assigned_vehicle_id][:3]
     else:

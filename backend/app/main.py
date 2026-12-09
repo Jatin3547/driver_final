@@ -138,18 +138,27 @@ async def _broadcast_loop() -> None:
             # camera ownership begins only with an authenticated browser
             # session or an active trip explicitly configured for DroidCam.
             has_browser_camera = bool(browser_sessions.list_active())
-            has_droidcam_trip = db.query(Trip.id).filter(
+            droidcam_trip = db.query(Trip).filter(
                 Trip.status == "in-progress", Trip.camera_mode == "droidcam"
-            ).first() is not None
-            if not has_browser_camera and not has_droidcam_trip:
+            ).order_by(Trip.start_time.desc()).first()
+            if not has_browser_camera and droidcam_trip is None:
                 continue
 
             source = await run_in_threadpool(active_source)
 
             # --- Monitoring status snapshot ---
             if source in {"simulation", "live"}:
-                status_drivers = [d for d in online_drivers if source == "simulation" or d.code == "DRV-001"]
+                # A server camera status belongs to the persisted active
+                # DroidCam trip, not to whichever browser session happens to
+                # be connected. This keeps logout/refresh independent.
+                status_drivers = (
+                    [db.query(Driver).filter(Driver.id == droidcam_trip.driver_id).first()]
+                    if droidcam_trip is not None and source == "live"
+                    else online_drivers
+                )
                 for driver in status_drivers:
+                    if driver is None:
+                        continue
                     vehicle = db.query(Vehicle).filter(Vehicle.id == driver.assigned_vehicle_id).first()
                     if not vehicle:
                         continue
@@ -159,11 +168,13 @@ async def _broadcast_loop() -> None:
             # --- AI detection -> safety event -> incident/alert escalation ---
             detector = await run_in_threadpool(get_detector)
             target_drivers = (
-                [d for d in online_drivers if d.code == "DRV-001"]
-                if source == "live"
+                [db.query(Driver).filter(Driver.id == droidcam_trip.driver_id).first()]
+                if source == "live" and droidcam_trip is not None
                 else online_drivers[:_AI_DRIVERS_PER_TICK] if source == "simulation" else []
             )
             for driver in target_drivers:
+                if driver is None:
+                    continue
                 recent = (
                     db.query(SafetyEvent)
                     .filter(SafetyEvent.driver_id == driver.id)

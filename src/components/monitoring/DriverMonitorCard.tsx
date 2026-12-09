@@ -26,6 +26,7 @@ const signalRows: { key: keyof DriverMonitoringStatus; label: string; icon: type
 
 export function DriverMonitorCard({ status, driver, vehicle }: Props) {
   const isPrimaryDriver = status.driverId === 'DRV-001' || status.source === 'live';
+  const backendOwnedCamera = status.source === 'live';
 
   // Camera selection: 'webcam' (Laptop / USB Webcam) vs 'droidcam' (DroidCam Wi-Fi)
   const [cameraMode, setCameraMode] = useState<'webcam' | 'droidcam'>(() => {
@@ -75,8 +76,10 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
   });
 
   useFleetSocketEvent<{ id: string; driverId: string; evidenceSource?: string }>('incident_created', (inc) => {
-    if (inc.evidenceSource === 'driver_browser') return;
-    if (isPrimaryDriver && (inc.driverId === status.driverId || status.driverId === 'DRV-001')) {
+    // Server-owned DroidCam incidents already record evidence from the
+    // backend rolling frame buffer. Never start a second browser recorder in
+    // a fleet-manager tab (or after the driver has logged out).
+    if (!backendOwnedCamera && inc.evidenceSource !== 'driver_browser' && isPrimaryDriver && (inc.driverId === status.driverId || status.driverId === 'DRV-001')) {
       triggerIncidentRecording(inc.id, inc.driverId);
     }
   });
@@ -296,7 +299,7 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
 
   // Auto-start active camera on initial mount
   useEffect(() => {
-    if (!isPrimaryDriver) return;
+    if (!isPrimaryDriver || backendOwnedCamera) return;
     const initialMode = (localStorage.getItem('fleetguard_camera_mode') as 'webcam' | 'droidcam') || 'webcam';
     if (initialMode === 'webcam') {
       startWebcam();
@@ -304,7 +307,7 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
       startDroidCam();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPrimaryDriver]);
+  }, [isPrimaryDriver, backendOwnedCamera]);
 
   // Loop 1: When in webcam mode, upload frames from <video> to /api/monitoring/camera-frame for live AI
   useEffect(() => {
@@ -561,7 +564,7 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
           <div className="inline-flex rounded-md shadow-2xs border border-border p-0.5 bg-surface">
             <button
               type="button"
-              disabled={isSwitchingCamera}
+              disabled={isSwitchingCamera || backendOwnedCamera}
               onClick={() => handleSwitchCamera('webcam')}
               className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                 cameraMode === 'webcam'
@@ -574,7 +577,7 @@ export function DriverMonitorCard({ status, driver, vehicle }: Props) {
             </button>
             <button
               type="button"
-              disabled={isSwitchingCamera}
+              disabled={isSwitchingCamera || backendOwnedCamera}
               onClick={() => handleSwitchCamera('droidcam')}
               className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                 cameraMode === 'droidcam'

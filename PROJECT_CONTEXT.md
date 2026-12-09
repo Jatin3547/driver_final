@@ -189,3 +189,24 @@ are ignored. Diagnostics report `monitoringState=inactive` and
 The DroidCam mobile app may show its own local preview when opened. That is
 separate from FleetGuard's network connection. Windows TCP inspection of the
 configured phone endpoint is the authoritative check for FleetGuard ownership.
+
+## Backend-owned DroidCam trip monitoring
+
+An active `camera_mode=droidcam` trip is the authoritative owner of the shared
+server camera. The background monitoring loop resolves the driver and vehicle
+from that persisted trip and runs the same live MediaPipe/YOLO pipeline for
+that driver; it is not restricted to the seed `DRV-001` identity. The loop
+continues when the driver's browser session, tab, WebSocket, or JWT disappears.
+Incidents are committed by `safety_engine.process_detection`, and live-camera
+evidence is scheduled from the shared rolling frame buffer by the backend
+incident recorder. Manager tabs only consume the authenticated preview/feed;
+they do not start a second camera or browser evidence recorder.
+
+Driver logout therefore clears browser authentication and local subscriptions
+only. It does not call the browser-camera stop endpoint for a DroidCam trip or
+end the trip. The active trip remains the explicit lifetime boundary: End Trip
+marks it completed, stops the shared camera worker, and prevents further
+automatic reconnection. The driver dashboard records an active DroidCam trip
+locally and asks for confirmation before logout so the monitoring continuation
+is explicit. Browser Webcam trips retain their existing browser-session and
+MediaRecorder lifecycle.
